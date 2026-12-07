@@ -1,0 +1,428 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Heart,
+  Plus,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { CustomExerciseModal } from '../components/CustomExerciseModal';
+import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
+import { MuscleMapSvg } from '../components/MuscleMapSvg';
+import {
+  EQUIPMENT_LABELS,
+  RESISTANCE_LABELS,
+} from '../data/exercises';
+import {
+  getSubMusclesByGroup,
+  MUSCLE_GROUPS,
+  MUSCLE_GROUP_ORDER,
+  SUB_MUSCLES,
+} from '../data/muscles';
+import { db } from '../db/database';
+import { getRecommendedPrescription } from '../engine/prescription';
+import {
+  EquipmentType,
+  Exercise,
+  ExerciseOverride,
+  MuscleGroupId,
+  ResistanceProfile,
+  SubMuscleId,
+  UserProfile,
+} from '../types';
+
+interface AtlasPageProps {
+  allExercises: Exercise[];
+  allExercisesMap: Record<string, Exercise>;
+  overridesMap: Record<string, ExerciseOverride>;
+  profile: UserProfile;
+}
+
+export const AtlasPage: React.FC<AtlasPageProps> = ({
+  allExercises,
+  allExercisesMap,
+  overridesMap,
+  profile,
+}) => {
+  const [query, setQuery] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<MuscleGroupId | 'all'>('all');
+  const [selectedSub, setSelectedSub] = useState<SubMuscleId | null>(null);
+  const [selectedEquipment, setSelectedEquipment] = useState<EquipmentType | 'all'>('all');
+  const [selectedResistance, setSelectedResistance] = useState<ResistanceProfile | 'all'>('all');
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [showMap, setShowMap] = useState(true);
+
+  const [activeExercise, setActiveExercise] = useState<Exercise | null>(null);
+  const [customModalEx, setCustomModalEx] = useState<Exercise | 'new' | null>(null);
+
+  const subMuscleChips = useMemo(() => {
+    if (selectedGroup === 'all') return [];
+    return getSubMusclesByGroup(selectedGroup);
+  }, [selectedGroup]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allExercises.filter((ex) => {
+      if (selectedGroup !== 'all' && ex.groupId !== selectedGroup) return false;
+      if (
+        selectedSub &&
+        !ex.primaryMuscles.includes(selectedSub) &&
+        !ex.secondaryMuscles.includes(selectedSub)
+      ) {
+        return false;
+      }
+      if (selectedEquipment !== 'all' && ex.equipment !== selectedEquipment) return false;
+      if (selectedResistance !== 'all' && ex.resistanceProfile !== selectedResistance) {
+        return false;
+      }
+      if (onlyFavorites && !overridesMap[ex.id]?.isFavorite) return false;
+
+      if (q) {
+        const hay = [
+          ex.nameZh,
+          ex.nameEn,
+          ...(ex.aliases ?? []),
+          ...ex.primaryMuscles.map((m) => `${SUB_MUSCLES[m].nameZh} ${SUB_MUSCLES[m].nameEn}`),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    allExercises,
+    query,
+    selectedGroup,
+    selectedSub,
+    selectedEquipment,
+    selectedResistance,
+    onlyFavorites,
+    overridesMap,
+  ]);
+
+  const handleSelectMapMuscle = (id: SubMuscleId) => {
+    if (selectedSub === id) {
+      setSelectedSub(null);
+    } else {
+      setSelectedSub(id);
+      setSelectedGroup(SUB_MUSCLES[id].groupId);
+    }
+  };
+
+  const handleSaveOverride = async (
+    exerciseId: string,
+    next: Partial<ExerciseOverride>
+  ) => {
+    const existing = overridesMap[exerciseId];
+    await db.exerciseOverrides.put({
+      ...existing,
+      ...next,
+      exerciseId,
+      updatedAt: Date.now(),
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            動作百科與解剖指南
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            收錄 {allExercises.length} 個王牌動作 · 覆蓋 27 個解剖細部部位、正確示範與常見錯誤修正
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setCustomModalEx('new')}
+          className="px-3.5 py-2 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
+        >
+          <Plus className="w-4 h-4" />
+          <span>新增自訂動作</span>
+        </button>
+      </div>
+
+      {/* Collapsible Interactive Anatomical Map */}
+      <div className="surface-card p-3.5">
+        <button
+          type="button"
+          onClick={() => setShowMap((s) => !s)}
+          className="w-full flex items-center justify-between text-sm font-semibold"
+        >
+          <span>互動解剖肌群篩選圖（點擊肌群立即篩選）</span>
+          <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
+            {selectedSub ? `已選：${SUB_MUSCLES[selectedSub].nameZh}` : '展開 / 收合'}
+            {showMap ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </span>
+        </button>
+
+        {showMap && (
+          <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]">
+            <MuscleMapSvg
+              mode="filter"
+              selectedMuscle={selectedSub}
+              onSelectMuscle={handleSelectMapMuscle}
+              compact
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Search & Filter Controls */}
+      <div className="surface-card p-3.5 space-y-3">
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="中英文搜尋：如 臥推 / Bench / RDL / 上胸 / 側平舉..."
+              className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] pl-9 pr-8 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setOnlyFavorites((f) => !f)}
+            className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition ${
+              onlyFavorites
+                ? 'bg-[var(--danger-soft)] border-[var(--danger)]/40 text-[var(--danger)]'
+                : 'btn-ghost'
+            }`}
+          >
+            <Heart className={`w-4 h-4 ${onlyFavorites ? 'fill-current' : ''}`} />
+            <span>僅看收藏</span>
+          </button>
+        </div>
+
+        {/* Major Muscle Group Tabs */}
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedGroup('all');
+              setSelectedSub(null);
+            }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+              selectedGroup === 'all'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                : 'btn-ghost'
+            }`}
+          >
+            全部 ({allExercises.length})
+          </button>
+          {MUSCLE_GROUP_ORDER.map((gid) => (
+            <button
+              key={gid}
+              type="button"
+              onClick={() => {
+                setSelectedGroup(gid);
+                setSelectedSub(null);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+                selectedGroup === gid
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                  : 'btn-ghost'
+              }`}
+            >
+              {MUSCLE_GROUPS[gid].nameZh}
+            </button>
+          ))}
+        </div>
+
+        {/* Sub-Muscle Chips when group is selected */}
+        {subMuscleChips.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {subMuscleChips.map((sm) => (
+              <button
+                key={sm.id}
+                type="button"
+                onClick={() => setSelectedSub((prev) => (prev === sm.id ? null : sm.id))}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                  selectedSub === sm.id
+                    ? 'bg-[var(--info-soft)] border-[var(--info)]/50 text-[var(--info)]'
+                    : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {sm.nameZh}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Secondary dropdown filters */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <select
+            value={selectedEquipment}
+            onChange={(e) => setSelectedEquipment(e.target.value as EquipmentType | 'all')}
+            className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
+          >
+            <option value="all">所有器材</option>
+            {Object.entries(EQUIPMENT_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedResistance}
+            onChange={(e) =>
+              setSelectedResistance(e.target.value as ResistanceProfile | 'all')
+            }
+            className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
+          >
+            <option value="all">所有阻力曲線</option>
+            {Object.entries(RESISTANCE_LABELS).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+
+          {(selectedSub ||
+            selectedGroup !== 'all' ||
+            selectedEquipment !== 'all' ||
+            selectedResistance !== 'all' ||
+            onlyFavorites ||
+            query) && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setSelectedGroup('all');
+                setSelectedSub(null);
+                setSelectedEquipment('all');
+                setSelectedResistance('all');
+                setOnlyFavorites(false);
+              }}
+              className="text-xs text-[var(--accent)] hover:underline px-1.5"
+            >
+              重設篩選 ({filtered.length} 筆)
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Results Grid */}
+      {filtered.length === 0 ? (
+        <div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
+          找不到符合條件的動作，試著清除部分篩選條件或右上角新增自訂動作。
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filtered.map((ex) => {
+            const ov = overridesMap[ex.id];
+            const rx = getRecommendedPrescription(ex, profile);
+            const isSubPrimary = selectedSub ? ex.primaryMuscles.includes(selectedSub) : true;
+            return (
+              <button
+                key={ex.id}
+                type="button"
+                onClick={() => setActiveExercise(ex)}
+                className="surface-card p-3.5 text-left hover:border-[var(--accent)] transition flex flex-col justify-between gap-2.5"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-[var(--text-primary)] leading-snug">
+                        {ex.nameZh}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {ex.nameEn}
+                      </div>
+                    </div>
+                    {ov?.isFavorite && (
+                      <Heart className="w-4 h-4 text-[var(--danger)] fill-current shrink-0" />
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {ex.primaryMuscles.map((m) => (
+                      <span
+                        key={m}
+                        className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold"
+                      >
+                        {SUB_MUSCLES[m].nameZh.split('（')[0]}
+                      </span>
+                    ))}
+                    {!isSubPrimary && selectedSub && (
+                      <span className="px-2 py-0.5 rounded bg-[var(--info-soft)] text-[var(--info)] text-[10px]">
+                        協同訓練
+                      </span>
+                    )}
+                    <span className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[10px]">
+                      {EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}
+                    </span>
+                    {ex.isCustom && (
+                      <span className="px-2 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px]">
+                        自訂
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                  <span className="inline-flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-[var(--accent)]" />
+                    建議 <strong className="font-mono-num text-[var(--text-primary)]">{rx.setsMin}-{rx.setsMax}組 × {rx.repMin}-{rx.repMax}下</strong>
+                  </span>
+                  <span className="text-[var(--danger)] font-medium">
+                    {ex.commonErrors.length} 常見錯誤
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Exercise Detail Modal */}
+      {activeExercise && (
+        <ExerciseDetailModal
+          exercise={activeExercise}
+          override={overridesMap[activeExercise.id]}
+          profile={profile}
+          allExercisesMap={allExercisesMap}
+          onSaveOverride={(next) => handleSaveOverride(activeExercise.id, next)}
+          onSelectExercise={(ex) => setActiveExercise(ex)}
+          onEditCustom={(ex) => {
+            setActiveExercise(null);
+            setCustomModalEx(ex);
+          }}
+          onDeleteCustom={async (id) => {
+            await db.customExercises.delete(id);
+          }}
+          onClose={() => setActiveExercise(null)}
+        />
+      )}
+
+      {/* Custom Exercise Create/Edit Modal */}
+      {customModalEx && (
+        <CustomExerciseModal
+          initial={customModalEx === 'new' ? undefined : customModalEx}
+          onSave={async (ex) => {
+            await db.customExercises.put(ex);
+            setActiveExercise(ex);
+          }}
+          onClose={() => setCustomModalEx(null)}
+        />
+      )}
+    </div>
+  );
+};
