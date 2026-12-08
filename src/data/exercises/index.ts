@@ -11,6 +11,7 @@ import { SHOULDERS_EXERCISES } from './shoulders';
 import { ARMS_EXERCISES } from './arms';
 import { LEGS_EXERCISES } from './legs';
 import { CORE_EXERCISES } from './core';
+import { POSTURE_EXERCISES } from './posture';
 
 export const BUILT_IN_EXERCISES: Exercise[] = [
   ...CHEST_EXERCISES,
@@ -19,6 +20,7 @@ export const BUILT_IN_EXERCISES: Exercise[] = [
   ...ARMS_EXERCISES,
   ...LEGS_EXERCISES,
   ...CORE_EXERCISES,
+  ...POSTURE_EXERCISES,
 ];
 
 export const BUILT_IN_EXERCISE_MAP: Record<string, Exercise> = Object.fromEntries(

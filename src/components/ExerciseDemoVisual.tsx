@@ -106,14 +106,14 @@ export const ExerciseDemoVisual: React.FC<ExerciseDemoVisualProps> = ({
           )}
         </div>
 
-        <div className={`w-full overflow-hidden rounded-lg ${compact ? 'h-44' : 'h-56'} bg-[#10141A]`}>
+        <div className={`w-full overflow-hidden rounded-lg ${compact ? 'h-44' : 'h-56'} bg-[#0D1117]`}>
           {photos && !imgError ? (
             <div className="relative w-full h-full flex items-center justify-center">
               <img
                 src={photos[frameIdx]}
                 alt={`${exercise.nameZh} 示範圖 ${frameIdx + 1}`}
                 onError={() => setImgError(true)}
-                className="w-full h-full object-contain bg-white/95"
+                className="w-full h-full object-contain bg-[#0D1117]"
                 loading="lazy"
               />
               <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/75 text-white text-[11px] font-mono-num">

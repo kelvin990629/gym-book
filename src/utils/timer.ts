@@ -1,19 +1,35 @@
 let audioCtx: AudioContext | null = null;
 
-export function playRestCompleteChime(): void {
+export function computeRemainingSeconds(
+  endAtMs: number | null,
+  nowMs: number = Date.now()
+): number {
+  if (!endAtMs) return 0;
+  return Math.max(0, Math.ceil((endAtMs - nowMs) / 1000));
+}
+
+export function unlockAudioContext(): void {
   try {
     const AudioContextCtor =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext })
         .webkitAudioContext;
     if (!AudioContextCtor) return;
-
     if (!audioCtx) {
       audioCtx = new AudioContextCtor();
     }
     if (audioCtx.state === 'suspended') {
       void audioCtx.resume();
     }
+  } catch {
+    // Ignore audio errors on restricted browsers
+  }
+}
+
+export function playRestCompleteChime(): void {
+  try {
+    unlockAudioContext();
+    if (!audioCtx) return;
 
     const now = audioCtx.currentTime;
     const freqs = [880, 1174.66]; // A5 -> D6 clean chime

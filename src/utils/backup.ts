@@ -5,6 +5,8 @@ import {
   ExerciseOverride,
   Routine,
   UserProfile,
+  VideoWorkout,
+  VideoWorkoutLog,
   WorkoutLog,
 } from '../types';
 
@@ -17,18 +19,30 @@ export interface GymBookBackupPayload {
   routines: Routine[];
   workoutLogs: WorkoutLog[];
   bodyStats: BodyStatEntry[];
+  videoWorkouts?: VideoWorkout[];
+  videoLogs?: VideoWorkoutLog[];
 }
 
 export async function buildBackupPayload(): Promise<GymBookBackupPayload> {
-  const [profile, customExercises, exerciseOverrides, routines, workoutLogs, bodyStats] =
-    await Promise.all([
-      db.profile.get('default'),
-      db.customExercises.toArray(),
-      db.exerciseOverrides.toArray(),
-      db.routines.toArray(),
-      db.workoutLogs.toArray(),
-      db.bodyStats.toArray(),
-    ]);
+  const [
+    profile,
+    customExercises,
+    exerciseOverrides,
+    routines,
+    workoutLogs,
+    bodyStats,
+    videoWorkouts,
+    videoLogs,
+  ] = await Promise.all([
+    db.profile.get('default'),
+    db.customExercises.toArray(),
+    db.exerciseOverrides.toArray(),
+    db.routines.toArray(),
+    db.workoutLogs.toArray(),
+    db.bodyStats.toArray(),
+    db.videoWorkouts.toArray(),
+    db.videoLogs.toArray(),
+  ]);
 
   return {
     schema: 'gymbook.backup.v1',
@@ -39,6 +53,8 @@ export async function buildBackupPayload(): Promise<GymBookBackupPayload> {
     routines,
     workoutLogs,
     bodyStats,
+    videoWorkouts,
+    videoLogs,
   };
 }
 
@@ -67,6 +83,8 @@ export async function importBackupPayload(
       db.routines,
       db.workoutLogs,
       db.bodyStats,
+      db.videoWorkouts,
+      db.videoLogs,
     ],
     async () => {
       if (mode === 'replace') {
@@ -76,6 +94,8 @@ export async function importBackupPayload(
           db.routines.clear(),
           db.workoutLogs.clear(),
           db.bodyStats.clear(),
+          db.videoWorkouts.clear(),
+          db.videoLogs.clear(),
         ]);
       }
 
@@ -118,11 +138,26 @@ export async function importBackupPayload(
       if (payload.bodyStats?.length) {
         await db.bodyStats.bulkPut(payload.bodyStats);
       }
+      if (payload.videoWorkouts?.length) {
+        for (const vw of payload.videoWorkouts) {
+          const existing = await db.videoWorkouts.get(vw.id);
+          if (!existing || vw.updatedAt >= existing.updatedAt || mode === 'replace') {
+            await db.videoWorkouts.put(vw);
+          }
+        }
+      }
+      if (payload.videoLogs?.length) {
+        await db.videoLogs.bulkPut(payload.videoLogs);
+      }
     }
   );
 }
 
-export function triggerDownloadFile(filename: string, content: string, mime = 'application/json'): void {
+export function triggerDownloadFile(
+  filename: string,
+  content: string,
+  mime = 'application/json'
+): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

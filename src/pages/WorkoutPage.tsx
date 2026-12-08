@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowRightLeft,
   Calculator,
   Check,
   ChevronDown,
   ChevronUp,
   Dumbbell,
+  Flame,
   Info,
   Play,
   Plus,
@@ -15,7 +17,9 @@ import {
   X,
 } from 'lucide-react';
 import { ExerciseDemoVisual } from '../components/ExerciseDemoVisual';
+import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
 import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
+import { NumericCellInput } from '../components/NumericCellInput';
 import { PlateCalculatorModal } from '../components/PlateCalculatorModal';
 import { SubstituteModal } from '../components/SubstituteModal';
 import { WorkoutSummaryModal } from '../components/WorkoutSummaryModal';
@@ -29,7 +33,6 @@ import {
   ActiveSession,
   Exercise,
   ExerciseOverride,
-  LoggedExercise,
   LoggedSet,
   Routine,
   RoutineDay,
@@ -39,13 +42,18 @@ import {
 } from '../types';
 import {
   computeWorkoutTotals,
-  estimate1RM,
   formatDuration,
   formatWeight,
   fromInputWeight,
   getPreviousExercisePerformance,
   toDisplayWeight,
 } from '../utils/metrics';
+import {
+  buildActiveSessionFromDay,
+  createWarmupSetForExercise,
+  evaluateSessionPrs,
+} from '../utils/session';
+import { unlockAudioContext } from '../utils/timer';
 
 interface WorkoutPageProps {
   activeSession: ActiveSession | null;
@@ -55,6 +63,10 @@ interface WorkoutPageProps {
   allExercisesMap: Record<string, Exercise>;
   overridesMap: Record<string, ExerciseOverride>;
   profile: UserProfile;
+  onSaveOverride: (
+    exerciseId: string,
+    next: Partial<ExerciseOverride>
+  ) => Promise<void>;
   onStartRestTimer: (seconds: number) => void;
   onStopRestTimer: () => void;
 }
@@ -76,11 +88,13 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   allExercisesMap,
   overridesMap,
   profile,
+  onSaveOverride,
   onStartRestTimer,
   onStopRestTimer,
 }) => {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [expandedGuideExId, setExpandedGuideExId] = useState<string | null>(null);
+  const [detailExercise, setDetailExercise] = useState<Exercise | null>(null);
   const [plateCalcWeight, setPlateCalcWeight] = useState<number | null>(null);
   const [subTarget, setSubTarget] = useState<{
     loggedExId: string;
@@ -88,9 +102,17 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   } | null>(null);
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [addSearch, setAddSearch] = useState('');
+
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
+  const [finishNotes, setFinishNotes] = useState('');
+  const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
+  const [confirmDeleteLogId, setConfirmDeleteLogId] = useState<string | null>(null);
+
   const [summaryModal, setSummaryModal] = useState<{
     log: WorkoutLog;
     newPrNames: string[];
+    baselinePrNames: string[];
   } | null>(null);
 
   useEffect(() => {
@@ -99,48 +121,17 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
       return;
     }
     const tick = () =>
-      setElapsedSec(Math.max(0, Math.floor((Date.now() - activeSession.startedAt) / 1000)));
+      setElapsedSec(
+        Math.max(0, Math.floor((Date.now() - activeSession.startedAt) / 1000))
+      );
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
   }, [activeSession]);
 
   const startFromDay = async (routine: Routine, day: RoutineDay) => {
-    const loggedExercises: LoggedExercise[] = day.exercises.map((item) => {
-      const prev = getPreviousExercisePerformance(workoutLogs, item.exerciseId);
-      const prevWorking = prev?.exercise.sets.filter(
-        (s) => s.completed && s.setType !== 'warmup'
-      );
-      const sets: LoggedSet[] = Array.from({ length: item.sets }).map((_, i) => {
-        const refSet = prevWorking?.[i] ?? prevWorking?.[prevWorking.length - 1];
-        return {
-          id: `set_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${i}`,
-          setType: item.defaultSetType,
-          weightKg: refSet?.weightKg ?? 0,
-          reps: refSet?.reps ?? item.repMin,
-          rir: item.targetRir,
-          completed: false,
-        };
-      });
-
-      return {
-        id: `lex_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        exerciseId: item.exerciseId,
-        supersetGroup: item.supersetGroup,
-        note: item.note,
-        sets,
-      };
-    });
-
-    await db.activeSession.put({
-      id: 'current',
-      routineId: routine.id,
-      routineName: routine.name,
-      dayId: day.id,
-      dayName: day.name,
-      startedAt: Date.now(),
-      exercises: loggedExercises,
-    });
+    const session = buildActiveSessionFromDay(routine, day, workoutLogs);
+    await db.activeSession.put(session);
   };
 
   const startBlankSession = async () => {
@@ -163,7 +154,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
     patch: Partial<LoggedSet>
   ) => {
     if (!activeSession) return;
-    let triggerRestForExId: string | null = null;
+    let triggerRestForEx: { exerciseId: string; customRestSec?: number } | null = null;
 
     const nextExercises = activeSession.exercises.map((ex) => {
       if (ex.id !== loggedExId) return ex;
@@ -173,7 +164,10 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
           if (s.id !== setId) return s;
           const nextCompleted = patch.completed ?? s.completed;
           if (!s.completed && nextCompleted) {
-            triggerRestForExId = ex.exerciseId;
+            triggerRestForEx = {
+              exerciseId: ex.exerciseId,
+              customRestSec: ex.restSec,
+            };
           }
           return {
             ...s,
@@ -184,13 +178,24 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
       };
     });
 
+    if (triggerRestForEx) {
+      // Unlock iOS AudioContext synchronously inside user tap before awaiting IndexedDB
+      unlockAudioContext();
+    }
+
     await updateSession({ ...activeSession, exercises: nextExercises });
 
-    if (triggerRestForExId) {
-      const def = allExercisesMap[triggerRestForExId];
-      const restSec = def?.isCompound
-        ? profile.defaultCompoundRestSec
-        : profile.defaultIsolationRestSec;
+    if (triggerRestForEx) {
+      const target = triggerRestForEx as {
+        exerciseId: string;
+        customRestSec?: number;
+      };
+      const def = allExercisesMap[target.exerciseId];
+      const restSec =
+        target.customRestSec ??
+        (def?.isCompound
+          ? profile.defaultCompoundRestSec
+          : profile.defaultIsolationRestSec);
       onStartRestTimer(restSec);
     }
   };
@@ -213,6 +218,23 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
     await updateSession({ ...activeSession, exercises: nextExercises });
   };
 
+  const handleAddWarmupSet = async (loggedExId: string) => {
+    if (!activeSession) return;
+    const nextExercises = activeSession.exercises.map((ex) => {
+      if (ex.id !== loggedExId) return ex;
+      const warmupSet = createWarmupSetForExercise(ex.sets, profile.weightUnit);
+      const firstWorkingIdx = ex.sets.findIndex((s) => s.setType !== 'warmup');
+      const insertAt = firstWorkingIdx === -1 ? ex.sets.length : firstWorkingIdx;
+      const nextSets = [
+        ...ex.sets.slice(0, insertAt),
+        warmupSet,
+        ...ex.sets.slice(insertAt),
+      ];
+      return { ...ex, sets: nextSets };
+    });
+    await updateSession({ ...activeSession, exercises: nextExercises });
+  };
+
   const handleDeleteSet = async (loggedExId: string, setId: string) => {
     if (!activeSession) return;
     const nextExercises = activeSession.exercises.map((ex) =>
@@ -230,10 +252,11 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
     const prevWorking = prev?.exercise.sets.filter(
       (s) => s.completed && s.setType !== 'warmup'
     );
+    const now = Date.now();
     const sets: LoggedSet[] = Array.from({ length: rx.setsMin }).map((_, i) => {
       const refSet = prevWorking?.[i] ?? prevWorking?.[prevWorking.length - 1];
       return {
-        id: `set_${Date.now()}_${i}`,
+        id: `set_${now}_${Math.random().toString(36).slice(2, 6)}_${i}`,
         setType: 'working',
         weightKg: refSet?.weightKg ?? 0,
         reps: refSet?.reps ?? rx.repMin,
@@ -247,8 +270,9 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
       exercises: [
         ...activeSession.exercises,
         {
-          id: `lex_${Date.now()}`,
+          id: `lex_${now}`,
           exerciseId: ex.id,
+          restSec: rx.restSec,
           sets,
         },
       ],
@@ -257,37 +281,21 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
     setAddSearch('');
   };
 
-  const handleFinishWorkout = async () => {
+  const handleConfirmFinishWorkout = async () => {
     if (!activeSession) return;
     onStopRestTimer();
 
     const endedAt = Date.now();
-    const durationSec = Math.max(60, Math.round((endedAt - activeSession.startedAt) / 1000));
+    const durationSec = Math.max(
+      60,
+      Math.round((endedAt - activeSession.startedAt) / 1000)
+    );
     const totals = computeWorkoutTotals(activeSession.exercises);
-
-    // Check PRs (Estimated 1RM > historical max)
-    const newPrNames: string[] = [];
-    for (const loggedEx of activeSession.exercises) {
-      const valid = loggedEx.sets.filter(
-        (s) => s.completed && s.setType !== 'warmup' && s.weightKg > 0 && s.reps > 0
-      );
-      if (valid.length === 0) continue;
-      const sessionBest1Rm = Math.max(...valid.map((s) => estimate1RM(s.weightKg, s.reps)));
-      let historicalBest = 0;
-      for (const oldLog of workoutLogs) {
-        const oldEx = oldLog.exercises.find((e) => e.exerciseId === loggedEx.exerciseId);
-        if (!oldEx) continue;
-        for (const os of oldEx.sets) {
-          if (os.completed && os.setType !== 'warmup') {
-            historicalBest = Math.max(historicalBest, estimate1RM(os.weightKg, os.reps));
-          }
-        }
-      }
-      if (sessionBest1Rm > historicalBest && historicalBest > 0) {
-        const def = allExercisesMap[loggedEx.exerciseId];
-        if (def) newPrNames.push(def.nameZh);
-      }
-    }
+    const { newPrNames, baselinePrNames } = evaluateSessionPrs(
+      activeSession.exercises,
+      workoutLogs,
+      allExercisesMap
+    );
 
     const log: WorkoutLog = {
       id: `log_${endedAt}`,
@@ -301,16 +309,19 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
       totalVolumeKg: totals.totalVolumeKg,
       totalWorkingSets: totals.totalWorkingSets,
       exercises: activeSession.exercises,
-      notes: activeSession.notes,
+      notes: finishNotes.trim() || undefined,
     };
 
     await db.workoutLogs.put(log);
     await db.activeSession.delete('current');
-    setSummaryModal({ log, newPrNames });
+    setConfirmFinishOpen(false);
+    setFinishNotes('');
+    setSummaryModal({ log, newPrNames, baselinePrNames });
   };
 
-  const handleCancelWorkout = async () => {
+  const handleConfirmCancelWorkout = async () => {
     onStopRestTimer();
+    setConfirmCancelOpen(false);
     await db.activeSession.delete('current');
   };
 
@@ -328,7 +339,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   if (!activeSession) {
     const recentLogs = [...workoutLogs]
       .sort((a, b) => b.startedAt - a.startedAt)
-      .slice(0, 5);
+      .slice(0, 8);
 
     return (
       <div className="space-y-5">
@@ -390,27 +401,132 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         {/* Recent History */}
         {recentLogs.length > 0 && (
           <div className="surface-card p-4 space-y-3">
-            <h2 className="font-bold text-sm">最近訓練歷史</h2>
+            <h2 className="font-bold text-sm">最近訓練歷史（點擊可展開明細）</h2>
             <div className="space-y-2">
-              {recentLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="elevated-panel p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <div className="font-semibold">{log.dayName}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      {new Date(log.startedAt).toLocaleString('zh-TW')} · {formatDuration(log.durationSec)}
+              {recentLogs.map((log) => {
+                const expanded = expandedLogId === log.id;
+                return (
+                  <div
+                    key={log.id}
+                    className="elevated-panel p-3 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedLogId(expanded ? null : log.id)
+                        }
+                        className="text-left flex-1 min-w-0 flex items-center gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold truncate">{log.dayName}</div>
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            {new Date(log.startedAt).toLocaleString('zh-TW')} ·{' '}
+                            {formatDuration(log.durationSec)}
+                          </div>
+                        </div>
+                        {expanded ? (
+                          <ChevronUp className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+                        )}
+                      </button>
+
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <div className="font-mono-num text-right">
+                          <div className="font-bold">{log.totalWorkingSets} 正式組</div>
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            總容量 {formatWeight(log.totalVolumeKg, profile.weightUnit)}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteLogId(log.id)}
+                          className="p-1.5 rounded-lg btn-ghost text-[var(--danger)]"
+                          title="刪除此筆訓練紀錄"
+                          aria-label="刪除此筆訓練紀錄"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
+
+                    {expanded && (
+                      <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5 text-[11px]">
+                        {log.notes && (
+                          <p className="text-[var(--info)] bg-[var(--info-soft)] px-2.5 py-1.5 rounded-lg">
+                            筆記：{log.notes}
+                          </p>
+                        )}
+                        {log.exercises.map((lex) => {
+                          const def = allExercisesMap[lex.exerciseId];
+                          const doneSets = lex.sets.filter((s) => s.completed);
+                          if (doneSets.length === 0) return null;
+                          return (
+                            <div
+                              key={lex.id}
+                              className="flex flex-wrap items-baseline justify-between gap-2 bg-[var(--bg-surface)] px-2.5 py-1.5 rounded-lg"
+                            >
+                              <span className="font-semibold text-[var(--text-primary)]">
+                                {def?.nameZh ?? lex.exerciseId}
+                              </span>
+                              <span className="font-mono-num text-[var(--text-secondary)]">
+                                {doneSets
+                                  .map(
+                                    (s) =>
+                                      `${s.setType === 'warmup' ? '[暖]' : ''}${toDisplayWeight(
+                                        s.weightKg,
+                                        profile.weightUnit
+                                      )}${profile.weightUnit}×${s.reps}`
+                                  )
+                                  .join(' · ')}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                  <div className="font-mono-num text-right">
-                    <div className="font-bold">{log.totalWorkingSets} 正式組</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      總容量 {formatWeight(log.totalVolumeKg, profile.weightUnit)}
-                    </div>
-                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {confirmDeleteLogId && (
+          <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+            <div className="surface-card w-full max-w-sm rounded-2xl p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[var(--danger-soft)] text-[var(--danger)] flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5" />
                 </div>
-              ))}
+                <div className="space-y-1">
+                  <h2 className="font-bold text-base">刪除訓練紀錄</h2>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    確定要永久刪除此筆訓練紀錄嗎？刪除後會同步重算熱圖恢復率與 1RM 歷史曲線。
+                  </p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteLogId(null)}
+                  className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const id = confirmDeleteLogId;
+                    setConfirmDeleteLogId(null);
+                    await db.workoutLogs.delete(id);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
+                >
+                  確定刪除
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -419,6 +535,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
           <WorkoutSummaryModal
             log={summaryModal.log}
             newPrNames={summaryModal.newPrNames}
+            baselinePrNames={summaryModal.baselinePrNames}
             profile={profile}
             onClose={() => setSummaryModal(null)}
           />
@@ -430,6 +547,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   // === Active Workout Session ===
   const liveTotals = computeWorkoutTotals(activeSession.exercises);
   const weightStep = profile.weightUnit === 'kg' ? 2.5 : 5;
+  const totalPlannedSets = activeSession.exercises.reduce(
+    (sum, ex) => sum + ex.sets.length,
+    0
+  );
+  const totalCompletedAllSets = activeSession.exercises.reduce(
+    (sum, ex) => sum + ex.sets.filter((s) => s.completed).length,
+    0
+  );
 
   return (
     <div className="space-y-4 pb-16">
@@ -457,14 +582,17 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
           </button>
           <button
             type="button"
-            onClick={handleCancelWorkout}
+            onClick={() => setConfirmCancelOpen(true)}
             className="px-3 py-2 rounded-xl btn-ghost text-xs text-[var(--danger)]"
           >
             放棄
           </button>
           <button
             type="button"
-            onClick={handleFinishWorkout}
+            onClick={() => {
+              setFinishNotes(activeSession.notes ?? '');
+              setConfirmFinishOpen(true);
+            }}
             className="px-4 py-2 rounded-xl btn-accent text-xs font-bold"
           >
             完成訓練
@@ -501,25 +629,42 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
               <div key={lex.id} className="surface-card p-3.5 space-y-3">
                 {/* Card Header */}
                 <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setDetailExercise(ex)}
+                    className="flex items-center gap-3 min-w-0 text-left flex-1 group focus:outline-none"
+                    title="開啟完整動作百科與個人器材筆記"
+                  >
                     <ExerciseThumbnail exercise={ex} size="sm" />
                     <div className="space-y-0.5 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-base truncate">{ex.nameZh}</h3>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-bold text-base truncate group-hover:text-[var(--accent)] transition">
+                          {ex.nameZh}
+                        </h3>
+                        {ex.equipment === 'bodyweight' && (
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[10px] font-medium">
+                            自重+負重
+                          </span>
+                        )}
                         {lex.supersetGroup && (
                           <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px] font-bold">
                             超級組 {lex.supersetGroup}
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[var(--text-secondary)] truncate">{ex.nameEn}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {ex.nameEn} · 點擊檢視完整細節/影片
+                      </div>
                       {(ov?.seatSetting || ov?.gripSetting || lex.note) && (
                         <div className="text-[11px] text-[var(--info)] pt-0.5">
-                          📌 {[ov?.seatSetting, ov?.gripSetting, lex.note].filter(Boolean).join(' · ')}
+                          📌{' '}
+                          {[ov?.seatSetting, ov?.gripSetting, lex.note]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </div>
                       )}
                     </div>
-                  </div>
+                  </button>
 
                   <div className="flex items-center gap-1 shrink-0">
                     <button
@@ -554,7 +699,9 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                       onClick={async () => {
                         await updateSession({
                           ...activeSession,
-                          exercises: activeSession.exercises.filter((x) => x.id !== lex.id),
+                          exercises: activeSession.exercises.filter(
+                            (x) => x.id !== lex.id
+                          ),
                         });
                       }}
                       className="p-1.5 rounded-lg btn-ghost text-[var(--danger)]"
@@ -569,7 +716,9 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 <div className="rounded-lg bg-[var(--accent-soft)] border border-[var(--accent)]/25 px-3 py-2 text-[11px] flex items-start gap-2">
                   <Sparkles className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold text-[var(--accent)]">{prog.headlineZh}：</span>
+                    <span className="font-bold text-[var(--accent)]">
+                      {prog.headlineZh}：
+                    </span>
                     <span className="text-[var(--text-secondary)]">{prog.detailZh}</span>
                   </div>
                 </div>
@@ -585,7 +734,11 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-12 gap-1.5 text-[10px] text-[var(--text-muted)] px-1">
                     <div className="col-span-2">組別</div>
-                    <div className="col-span-4 text-center">重量 ({profile.weightUnit})</div>
+                    <div className="col-span-4 text-center">
+                      {ex.equipment === 'bodyweight'
+                        ? `外加負重 (${profile.weightUnit})`
+                        : `重量 (${profile.weightUnit})`}
+                    </div>
                     <div className="col-span-3 text-center">次數</div>
                     <div className="col-span-1 text-center">RIR</div>
                     <div className="col-span-2 text-right">完成</div>
@@ -632,7 +785,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                           )}
                         </div>
 
-                        {/* Weight Input with quick +/- & plate calc */}
+                        {/* Weight Input with quick +/- & decimal keypad */}
                         <div className="col-span-4 flex items-center gap-1">
                           <button
                             type="button"
@@ -645,23 +798,23 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               })
                             }
                             className="w-6 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
+                            aria-label="減少重量"
                           >
                             -
                           </button>
-                          <input
-                            type="number"
-                            step="0.5"
-                            value={dispW || ''}
+                          <NumericCellInput
+                            mode="decimal"
+                            value={dispW}
+                            min={0}
+                            max={1000}
                             placeholder="0"
-                            onChange={(e) =>
-                              handleSetPatch(lex.id, s.id, {
-                                weightKg: fromInputWeight(
-                                  Number(e.target.value),
-                                  profile.weightUnit
-                                ),
+                            ariaLabel={`${ex.nameZh} 第 ${idx + 1} 組重量`}
+                            onCommit={(val) =>
+                              void handleSetPatch(lex.id, s.id, {
+                                weightKg: fromInputWeight(val ?? 0, profile.weightUnit),
                               })
                             }
-                            className="w-full h-8 text-center font-mono-num text-sm font-bold rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
+                            className="w-full h-8 text-center font-mono-num text-sm font-bold rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent)]"
                           />
                           <button
                             type="button"
@@ -674,6 +827,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               })
                             }
                             className="w-6 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
+                            aria-label="增加重量"
                           >
                             +
                           </button>
@@ -689,19 +843,21 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               })
                             }
                             className="w-5 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
+                            aria-label="減少次數"
                           >
                             -
                           </button>
-                          <input
-                            type="number"
-                            value={s.reps || ''}
+                          <NumericCellInput
+                            mode="integer"
+                            value={s.reps}
+                            min={0}
+                            max={500}
                             placeholder="0"
-                            onChange={(e) =>
-                              handleSetPatch(lex.id, s.id, {
-                                reps: Math.max(0, Number(e.target.value)),
-                              })
+                            ariaLabel={`${ex.nameZh} 第 ${idx + 1} 組次數`}
+                            onCommit={(val) =>
+                              void handleSetPatch(lex.id, s.id, { reps: val ?? 0 })
                             }
-                            className="w-full h-8 text-center font-mono-num text-sm font-bold rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
+                            className="w-full h-8 text-center font-mono-num text-sm font-bold rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent)]"
                           />
                           <button
                             type="button"
@@ -709,6 +865,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               handleSetPatch(lex.id, s.id, { reps: s.reps + 1 })
                             }
                             className="w-5 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
+                            aria-label="增加次數"
                           >
                             +
                           </button>
@@ -716,21 +873,18 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
 
                         {/* RIR */}
                         <div className="col-span-1 flex justify-center">
-                          <input
-                            type="number"
+                          <NumericCellInput
+                            mode="integer"
+                            allowEmpty
+                            value={s.rir}
                             min={0}
                             max={6}
-                            value={s.rir ?? ''}
                             placeholder="1"
-                            onChange={(e) =>
-                              handleSetPatch(lex.id, s.id, {
-                                rir:
-                                  e.target.value === ''
-                                    ? undefined
-                                    : Math.max(0, Number(e.target.value)),
-                              })
+                            ariaLabel={`${ex.nameZh} 第 ${idx + 1} 組 RIR`}
+                            onCommit={(val) =>
+                              void handleSetPatch(lex.id, s.id, { rir: val })
                             }
-                            className="w-full h-8 text-center font-mono-num text-xs rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]"
+                            className="w-full h-8 text-center font-mono-num text-xs rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] focus:outline-none focus:border-[var(--accent)]"
                           />
                         </div>
 
@@ -756,17 +910,28 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   })}
                 </div>
 
-                {/* Add set + Plate Calc footer */}
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onClick={() => handleAddSet(lex.id)}
-                    className="px-3 py-1.5 rounded-lg btn-ghost text-xs inline-flex items-center gap-1"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>加一組</span>
-                  </button>
-                  {ex.equipment === 'barbell' && (
+                {/* Add set + Warmup + Plate Calc footer */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleAddSet(lex.id)}
+                      className="px-3 py-1.5 rounded-lg btn-ghost text-xs inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>加一組</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAddWarmupSet(lex.id)}
+                      className="px-2.5 py-1.5 rounded-lg btn-ghost text-xs inline-flex items-center gap-1 text-[var(--text-secondary)]"
+                      title="於正式組前自動插入一組 50% 暖身重量"
+                    >
+                      <Flame className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      <span>加暖身組</span>
+                    </button>
+                  </div>
+                  {(ex.equipment === 'barbell' || ex.equipment === 'smith') && (
                     <button
                       type="button"
                       onClick={() => {
@@ -797,6 +962,129 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         <Plus className="w-4 h-4 text-[var(--accent)]" />
         <span>臨時新增動作到今日訓練</span>
       </button>
+
+      {/* Confirm Cancel Workout Modal */}
+      {confirmCancelOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-sm rounded-2xl p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[var(--danger-soft)] text-[var(--danger)] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-bold text-base">確定要放棄本次訓練？</h2>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  放棄後，這場未儲存的 {totalCompletedAllSets} 組已勾選紀錄將會清除且無法復原。
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmCancelOpen(false)}
+                className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
+              >
+                繼續訓練
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCancelWorkout}
+                className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
+              >
+                確定放棄
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Finish Workout Modal */}
+      {confirmFinishOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="surface-card w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-base">確認結束並儲存今日訓練</h2>
+              <button
+                type="button"
+                onClick={() => setConfirmFinishOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="elevated-panel p-2.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">訓練時長</div>
+                <div className="font-mono-num font-bold mt-0.5">
+                  {formatDuration(elapsedSec)}
+                </div>
+              </div>
+              <div className="elevated-panel p-2.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">已勾選組數</div>
+                <div className="font-mono-num font-bold mt-0.5">
+                  {totalCompletedAllSets} / {totalPlannedSets}
+                </div>
+              </div>
+              <div className="elevated-panel p-2.5">
+                <div className="text-[11px] text-[var(--text-secondary)]">總容量</div>
+                <div className="font-mono-num font-bold mt-0.5">
+                  {formatWeight(liveTotals.totalVolumeKg, profile.weightUnit)}
+                </div>
+              </div>
+            </div>
+
+            {totalCompletedAllSets === 0 && (
+              <div className="rounded-xl border border-[var(--warn)]/40 bg-[var(--warn-soft)] p-3 text-xs text-[var(--warn)] leading-relaxed">
+                提醒：目前尚未勾選任何一組的右側「✓」完成按鈕！若只想取消練習可點右上角「放棄」，或返回勾選已完成的組數。
+              </div>
+            )}
+
+            <div className="space-y-1.5 text-xs">
+              <label className="text-[var(--text-secondary)] block">
+                今日訓練筆記（選填 · 狀態／痠痛感／下次微調）
+              </label>
+              <textarea
+                rows={2}
+                value={finishNotes}
+                onChange={(e) => setFinishNotes(e.target.value)}
+                placeholder="例：今天睡眠不錯，平板臥推 62.5kg 很穩，下次挑戰 65kg..."
+                className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-2.5 text-xs"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmFinishOpen(false)}
+                className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
+              >
+                返回訓練
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmFinishWorkout}
+                className="flex-1 py-2.5 rounded-xl btn-accent text-xs font-bold"
+              >
+                確定完訓並儲存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Exercise Detail Modal */}
+      {detailExercise && (
+        <ExerciseDetailModal
+          exercise={detailExercise}
+          override={overridesMap[detailExercise.id]}
+          profile={profile}
+          allExercisesMap={allExercisesMap}
+          onSaveOverride={(next) => onSaveOverride(detailExercise.id, next)}
+          onSelectExercise={(nextEx) => setDetailExercise(nextEx)}
+          onClose={() => setDetailExercise(null)}
+        />
+      )}
 
       {/* Modals */}
       {plateCalcWeight !== null && (
@@ -858,10 +1146,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                     <ExerciseThumbnail exercise={ex} size="sm" />
                     <div className="min-w-0">
                       <div className="font-semibold text-sm truncate">{ex.nameZh}</div>
-                      <div className="text-[11px] text-[var(--text-secondary)] truncate">{ex.nameEn}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {ex.nameEn}
+                      </div>
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">加入</span>
+                  <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">
+                    加入
+                  </span>
                 </button>
               ))}
             </div>

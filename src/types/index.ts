@@ -173,6 +173,7 @@ export interface UserProfile {
   gistId?: string;
   geminiApiKey?: string;
   lastSyncAt?: number;
+  onboardingCompleted?: boolean;
   updatedAt: number;
 }
 
@@ -223,6 +224,7 @@ export interface LoggedExercise {
   exerciseId: string;
   supersetGroup?: string;
   note?: string;
+  restSec?: number;
   sets: LoggedSet[];
 }
 
@@ -300,4 +302,68 @@ export interface TrainingMethod {
   exampleZh: string;
 }
 
-export type AppTab = 'atlas' | 'planner' | 'workout' | 'progress' | 'methods';
+export type PostureIssueId =
+  | 'rounded_shoulders'
+  | 'forward_head'
+  | 'anterior_pelvic_tilt'
+  | 'pelvic_asymmetry';
+
+export interface VideoWorkoutExercise {
+  id: string;
+  nameZh: string;
+  nameEn?: string;
+  matchedExerciseId?: string;
+  timestampSec?: number;
+  trackingMode: 'reps' | 'time';
+  sets: number;
+  targetReps?: number;
+  targetDurationSec?: number;
+  equipment: 'bodyweight' | 'dumbbell' | 'barbell';
+  suggestedWeightKg?: number;
+  weightProgressionTipZh?: string;
+  formCueZh?: string;
+  commonMistakeZh?: string;
+}
+
+export interface VideoWorkout {
+  id: string;
+  title: string;
+  channelName?: string;
+  videoUrl: string;
+  youtubeId?: string;
+  postureTags: PostureIssueId[];
+  notes?: string;
+  exercises: VideoWorkoutExercise[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface VideoLoggedSet {
+  id: string;
+  weightKg: number;
+  reps?: number;
+  durationSec?: number;
+  completed: boolean;
+}
+
+export interface VideoLoggedExercise {
+  exerciseItemId: string;
+  nameZh: string;
+  matchedExerciseId?: string;
+  equipment: 'bodyweight' | 'dumbbell' | 'barbell';
+  sets: VideoLoggedSet[];
+}
+
+export interface VideoWorkoutLog {
+  id: string;
+  videoWorkoutId: string;
+  videoTitle: string;
+  completedAt: number;
+  durationSec: number;
+  totalCompletedSets: number;
+  usedAddedWeight: boolean;
+  exercises: VideoLoggedExercise[];
+  note?: string;
+}
+
+export type AppTab = 'atlas' | 'posture' | 'planner' | 'workout' | 'progress' | 'methods';

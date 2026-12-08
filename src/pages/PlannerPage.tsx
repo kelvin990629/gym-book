@@ -1,19 +1,23 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Copy,
   Play,
   Plus,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
+import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
 import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
 import { EQUIPMENT_LABELS, SET_TYPE_LABELS } from '../data/exercises';
 import { MUSCLE_GROUPS, MUSCLE_GROUP_ORDER, SUB_MUSCLES } from '../data/muscles';
+import { BUILT_IN_TEMPLATES } from '../data/templates';
 import { db } from '../db/database';
 import {
   calculateRoutineWeeklyVolume,
@@ -23,6 +27,7 @@ import {
 } from '../engine/prescription';
 import {
   Exercise,
+  ExerciseOverride,
   MuscleGroupId,
   Routine,
   RoutineDay,
@@ -36,7 +41,12 @@ interface PlannerPageProps {
   routines: Routine[];
   allExercises: Exercise[];
   allExercisesMap: Record<string, Exercise>;
+  overridesMap: Record<string, ExerciseOverride>;
   profile: UserProfile;
+  onSaveOverride: (
+    exerciseId: string,
+    next: Partial<ExerciseOverride>
+  ) => Promise<void>;
   onStartDayWorkout: (routine: Routine, day: RoutineDay) => void;
 }
 
@@ -77,7 +87,9 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
   routines,
   allExercises,
   allExercisesMap,
+  overridesMap,
   profile,
+  onSaveOverride,
   onStartDayWorkout,
 }) => {
   const [selectedId, setSelectedId] = useState<string>(routines[0]?.id ?? '');
@@ -86,6 +98,9 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
   const [showGenerator, setShowGenerator] = useState(false);
   const [pickerDayId, setPickerDayId] = useState<string | null>(null);
   const [pickerSearch, setPickerSearch] = useState('');
+  const [detailExercise, setDetailExercise] = useState<Exercise | null>(null);
+  const [confirmDeleteRoutine, setConfirmDeleteRoutine] = useState<Routine | null>(null);
+  const [noticeText, setNoticeText] = useState<string | null>(null);
 
   // Smart Generator Form State
   const [genGoal, setGenGoal] = useState<TrainingGoal>(profile.goal);
@@ -117,6 +132,14 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
 
   const updateRoutine = async (next: Routine) => {
     await db.routines.put({ ...next, updatedAt: Date.now() });
+  };
+
+  const handleRestoreTemplates = async () => {
+    await db.routines.bulkPut(BUILT_IN_TEMPLATES);
+    setNoticeText(
+      `已還原／補齊 ${BUILT_IN_TEMPLATES.length} 套內建科學課表範本（不會影響你的自訂課表）。`
+    );
+    window.setTimeout(() => setNoticeText(null), 3500);
   };
 
   const handleDuplicate = async (r: Routine) => {
@@ -281,7 +304,16 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             自動計算 27 個細部部位每週有效組數（主攻 1.0＋協同 0.5），對照個人 MEV/MAV/MRV 最佳範圍
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleRestoreTemplates}
+            className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
+            title={`還原 ${BUILT_IN_TEMPLATES.length} 套系統內建範本課表（不刪除自訂課表）`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>還原內建範本</span>
+          </button>
           <button
             type="button"
             onClick={handleCreateBlank}
@@ -300,6 +332,12 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
           </button>
         </div>
       </div>
+
+      {noticeText && (
+        <div className="rounded-xl bg-[var(--ok-soft)] border border-[var(--ok)]/40 text-[var(--ok)] px-3.5 py-2.5 text-xs">
+          {noticeText}
+        </div>
+      )}
 
       {/* Routine Selector Strip */}
       <div className="flex gap-2 overflow-x-auto pb-1">
@@ -360,10 +398,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                 {routines.length > 1 && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      await db.routines.delete(selectedRoutine.id);
-                      setSelectedId(routines.find((x) => x.id !== selectedRoutine.id)?.id ?? '');
-                    }}
+                    onClick={() => setConfirmDeleteRoutine(selectedRoutine)}
                     className="px-2.5 py-1.5 rounded-lg btn-ghost text-xs text-[var(--danger)] inline-flex items-center gap-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -419,20 +454,27 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                         <span className="font-semibold truncate">
                           {info.nameZh.split('（')[0]}
                         </span>
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${badge.cls}`}>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${badge.cls}`}
+                        >
                           {badge.label}
                         </span>
                       </div>
 
                       <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] font-mono-num">
                         <span>
-                          實際 <strong className="text-[var(--text-primary)]">{rep.effectiveSets}</strong> 組
+                          實際{' '}
+                          <strong className="text-[var(--text-primary)]">
+                            {rep.effectiveSets}
+                          </strong>{' '}
+                          組
                           <span className="text-[var(--text-muted)] ml-1">
                             ({rep.directSets}+{rep.synergistSets})
                           </span>
                         </span>
                         <span>
-                          MAV {rep.landmarks.mavMin}-{rep.landmarks.mavMax} / 上限 {rep.landmarks.mrv}
+                          MAV {rep.landmarks.mavMin}-{rep.landmarks.mavMax} / 上限{' '}
+                          {rep.landmarks.mrv}
                         </span>
                       </div>
 
@@ -491,7 +533,9 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                     }}
                     className="w-full bg-transparent text-base font-bold focus:outline-none focus:text-[var(--accent)]"
                   />
-                  <p className="text-xs text-[var(--text-secondary)]">{currentDay.focusZh}</p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {currentDay.focusZh}
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -528,14 +572,19 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                         key={item.id}
                         className="elevated-panel p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => setDetailExercise(ex)}
+                          className="flex items-center gap-3 min-w-0 text-left group flex-1"
+                          title="點擊檢視動作示範、常見錯誤與器材筆記"
+                        >
                           <ExerciseThumbnail exercise={ex} size="sm" />
                           <div className="space-y-1 min-w-0">
                             <div className="flex items-center gap-2">
                               <span className="text-xs font-mono-num text-[var(--text-muted)]">
                                 #{idx + 1}
                               </span>
-                              <span className="font-bold text-sm truncate">
+                              <span className="font-bold text-sm truncate group-hover:text-[var(--accent)] transition">
                                 {ex.nameZh}
                               </span>
                               {item.supersetGroup && (
@@ -553,13 +602,14 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                               <p className="text-[11px] text-[var(--info)]">{item.note}</p>
                             )}
                           </div>
-                        </div>
+                        </button>
 
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           <label className="flex items-center gap-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2 py-1">
                             <span className="text-[10px] text-[var(--text-muted)]">組</span>
                             <input
                               type="number"
+                              inputMode="numeric"
                               min={1}
                               max={10}
                               value={item.sets}
@@ -575,6 +625,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                           <div className="flex items-center gap-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2 py-1">
                             <input
                               type="number"
+                              inputMode="numeric"
                               min={1}
                               max={100}
                               value={item.repMin}
@@ -588,6 +639,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                             <span className="text-[var(--text-muted)]">-</span>
                             <input
                               type="number"
+                              inputMode="numeric"
                               min={1}
                               max={100}
                               value={item.repMax}
@@ -605,6 +657,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                             <span className="text-[10px] text-[var(--text-muted)]">休</span>
                             <input
                               type="number"
+                              inputMode="numeric"
                               step={15}
                               min={15}
                               max={360}
@@ -670,6 +723,59 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             </div>
           )}
         </>
+      )}
+
+      {/* Confirm Delete Routine Modal */}
+      {confirmDeleteRoutine && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-sm rounded-2xl p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[var(--danger-soft)] text-[var(--danger)] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-bold text-base">刪除課表</h2>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  確定刪除「<strong>{confirmDeleteRoutine.name}</strong>」嗎？（若為系統內建範本，隨時可點擊「還原內建範本」恢復）
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteRoutine(null)}
+                className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = confirmDeleteRoutine;
+                  setConfirmDeleteRoutine(null);
+                  await db.routines.delete(target.id);
+                  setSelectedId(routines.find((x) => x.id !== target.id)?.id ?? '');
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
+              >
+                確定刪除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Exercise Detail Modal */}
+      {detailExercise && (
+        <ExerciseDetailModal
+          exercise={detailExercise}
+          override={overridesMap[detailExercise.id]}
+          profile={profile}
+          allExercisesMap={allExercisesMap}
+          onSaveOverride={(next) => onSaveOverride(detailExercise.id, next)}
+          onSelectExercise={(nextEx) => setDetailExercise(nextEx)}
+          onClose={() => setDetailExercise(null)}
+        />
       )}
 
       {/* Smart Routine Generator Modal */}

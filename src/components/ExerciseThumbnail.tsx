@@ -36,7 +36,7 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
 
   if (size === 'sm') {
     return (
-      <div className="w-14 h-14 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[#10141A] shrink-0 flex items-center justify-center">
+      <div className="w-14 h-14 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[#0D1117] shrink-0 flex items-center justify-center">
         {photos && !imgError ? (
           <img
             src={photos[0]}
@@ -44,7 +44,7 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
             loading="lazy"
             decoding="async"
             onError={() => setImgError(true)}
-            className="w-full h-full object-contain bg-white/95"
+            className="w-full h-full object-cover object-center bg-[#0D1117]"
           />
         ) : (
           <ExerciseFormSvg
@@ -59,7 +59,7 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
 
   return (
     <div
-      className="relative w-full h-32 sm:h-36 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[#10141A]"
+      className="relative w-full h-32 sm:h-36 rounded-lg overflow-hidden border border-[var(--border-subtle)] bg-[#0D1117]"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => {
         setHovered(false);
@@ -74,7 +74,7 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
             loading="lazy"
             decoding="async"
             onError={() => setImgError(true)}
-            className="w-full h-full object-contain bg-white/95 transition-opacity duration-150"
+            className="w-full h-full object-contain bg-[#0D1117] transition-opacity duration-150"
           />
           <button
             type="button"

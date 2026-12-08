@@ -1,40 +1,67 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Activity,
+  AlertTriangle,
   BookOpen,
   Calculator,
   CalendarRange,
   Dumbbell,
   GraduationCap,
   Play,
+  PlayCircle,
+  RefreshCw,
 } from 'lucide-react';
+import { OnboardingModal } from './components/OnboardingModal';
 import { PlateCalculatorModal } from './components/PlateCalculatorModal';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { RestTimerBar } from './components/RestTimerBar';
 import { BUILT_IN_EXERCISES } from './data/exercises';
 import { db, DEFAULT_USER_PROFILE, ensureDatabaseSeeded } from './db/database';
 import { AtlasPage } from './pages/AtlasPage';
-import { MethodsAndSettingsPage } from './pages/MethodsAndSettingsPage';
-import { PlannerPage } from './pages/PlannerPage';
-import { ProgressPage } from './pages/ProgressPage';
-import { WorkoutPage } from './pages/WorkoutPage';
 import {
   AppTab,
   Exercise,
   ExerciseOverride,
-  LoggedExercise,
-  LoggedSet,
   Routine,
   RoutineDay,
 } from './types';
-import { getPreviousExercisePerformance } from './utils/metrics';
+import { applyAppUpdate, usePwaState } from './utils/pwa';
+import { buildActiveSessionFromDay } from './utils/session';
 import {
+  computeRemainingSeconds,
   playRestCompleteChime,
   requestScreenWakeLock,
+  unlockAudioContext,
   WakeLockController,
 } from './utils/timer';
 
-const VALID_TABS: AppTab[] = ['atlas', 'planner', 'workout', 'progress', 'methods'];
+const PosturePage = lazy(() =>
+  import('./pages/PosturePage').then((m) => ({ default: m.PosturePage }))
+);
+const PlannerPage = lazy(() =>
+  import('./pages/PlannerPage').then((m) => ({ default: m.PlannerPage }))
+);
+const WorkoutPage = lazy(() =>
+  import('./pages/WorkoutPage').then((m) => ({ default: m.WorkoutPage }))
+);
+const ProgressPage = lazy(() =>
+  import('./pages/ProgressPage').then((m) => ({ default: m.ProgressPage }))
+);
+const MethodsAndSettingsPage = lazy(() =>
+  import('./pages/MethodsAndSettingsPage').then((m) => ({
+    default: m.MethodsAndSettingsPage,
+  }))
+);
+
+const VALID_TABS: AppTab[] = [
+  'atlas',
+  'posture',
+  'planner',
+  'workout',
+  'progress',
+  'methods',
+];
 
 function getTabFromHash(): AppTab {
   const hash = window.location.hash.replace(/^#\/?/, '') as AppTab;
@@ -45,12 +72,19 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [tab, setTab] = useState<AppTab>(getTabFromHash);
   const [plateModalOpen, setPlateModalOpen] = useState(false);
+  const [pendingStart, setPendingStart] = useState<{
+    routine: Routine;
+    day: RoutineDay;
+  } | null>(null);
 
-  // Rest timer state
+  const pwaState = usePwaState();
+
+  // Epoch-based rest timer state (no drift when iPhone screen sleeps)
+  const [restEndAt, setRestEndAt] = useState<number | null>(null);
   const [restRemaining, setRestRemaining] = useState(0);
   const [restTotal, setRestTotal] = useState(0);
-  const [restRunning, setRestRunning] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const prevRemainingRef = useRef(0);
   const wakeLockRef = useRef<WakeLockController | null>(null);
 
   useEffect(() => {
@@ -81,6 +115,10 @@ export function App() {
   const workoutLogs = useLiveQuery(() => db.workoutLogs.toArray(), []) ?? [];
   const bodyStats = useLiveQuery(() => db.bodyStats.toArray(), []) ?? [];
   const activeSession = useLiveQuery(() => db.activeSession.get('current'), []) ?? null;
+  const videoWorkouts =
+    useLiveQuery(() => db.videoWorkouts.orderBy('updatedAt').reverse().toArray(), []) ?? [];
+  const videoLogs =
+    useLiveQuery(() => db.videoLogs.orderBy('completedAt').reverse().toArray(), []) ?? [];
 
   // Apply theme to <html>
   useEffect(() => {
@@ -94,59 +132,113 @@ export function App() {
     }
   }, [profile.theme]);
 
-  // Manage Screen Wake Lock during active workout
+  // Manage Screen Wake Lock during active workout + re-acquire after backgrounding
+  const hasActiveSession = Boolean(activeSession);
   useEffect(() => {
-    if (activeSession) {
+    let active = true;
+
+    const acquire = () => {
+      if (!active || !hasActiveSession || document.visibilityState !== 'visible') return;
+      if (wakeLockRef.current) return;
       void requestScreenWakeLock().then((ctrl) => {
+        if (!active && ctrl) {
+          void ctrl.release();
+          return;
+        }
         wakeLockRef.current = ctrl;
       });
-    } else if (wakeLockRef.current) {
-      void wakeLockRef.current.release();
-      wakeLockRef.current = null;
-    }
-    return () => {
+    };
+
+    const release = () => {
       if (wakeLockRef.current) {
-        void wakeLockRef.current.release();
+        const ctrl = wakeLockRef.current;
         wakeLockRef.current = null;
+        void ctrl.release();
       }
     };
-  }, [Boolean(activeSession)]);
 
-  // Rest countdown ticker
-  useEffect(() => {
-    if (!restRunning) return;
-    const id = window.setInterval(() => {
-      setRestRemaining((prev) => {
-        if (prev <= 1) {
-          setRestRunning(false);
-          if (soundEnabled) playRestCompleteChime();
-          return 0;
+    if (hasActiveSession) {
+      acquire();
+      const onVis = () => {
+        if (document.visibilityState === 'visible') {
+          wakeLockRef.current = null;
+          acquire();
         }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [restRunning, soundEnabled]);
+      };
+      document.addEventListener('visibilitychange', onVis);
+      return () => {
+        active = false;
+        document.removeEventListener('visibilitychange', onVis);
+        release();
+      };
+    }
+
+    release();
+    return () => {
+      active = false;
+      release();
+    };
+  }, [hasActiveSession]);
+
+  // Epoch-based rest countdown ticker
+  useEffect(() => {
+    if (!restEndAt) return;
+
+    const sync = () => {
+      const rem = computeRemainingSeconds(restEndAt, Date.now());
+      setRestRemaining(rem);
+      if (rem <= 0 && prevRemainingRef.current > 0) {
+        prevRemainingRef.current = 0;
+        setRestEndAt(null);
+        if (soundEnabled) playRestCompleteChime();
+      } else {
+        prevRemainingRef.current = rem;
+      }
+    };
+
+    sync();
+    const id = window.setInterval(sync, 250);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [restEndAt, soundEnabled]);
 
   const startRestTimer = (seconds: number) => {
+    unlockAudioContext();
     const s = Math.max(10, Math.round(seconds));
+    const endAt = Date.now() + s * 1000;
     setRestTotal(s);
+    setRestEndAt(endAt);
     setRestRemaining(s);
-    setRestRunning(true);
+    prevRemainingRef.current = s;
   };
 
   const adjustRestTimer = (delta: number) => {
-    setRestRemaining((prev) => {
-      const next = Math.max(0, prev + delta);
-      if (next === 0) setRestRunning(false);
-      else if (next > restTotal) setRestTotal(next);
-      return next;
-    });
+    if (!restEndAt) return;
+    const now = Date.now();
+    const nextEnd = restEndAt + delta * 1000;
+    const rem = computeRemainingSeconds(nextEnd, now);
+    if (rem <= 0) {
+      setRestEndAt(null);
+      setRestRemaining(0);
+      prevRemainingRef.current = 0;
+      return;
+    }
+    setRestEndAt(nextEnd);
+    setRestRemaining(rem);
+    prevRemainingRef.current = rem;
+    setRestTotal((prev) => Math.max(prev, rem));
   };
 
   const stopRestTimer = () => {
-    setRestRunning(false);
+    setRestEndAt(null);
     setRestRemaining(0);
+    prevRemainingRef.current = 0;
   };
 
   const allExercises = useMemo<Exercise[]>(
@@ -164,51 +256,45 @@ export function App() {
     [overrides]
   );
 
-  const handleStartDayWorkout = async (routine: Routine, day: RoutineDay) => {
-    const loggedExercises: LoggedExercise[] = day.exercises.map((item) => {
-      const prev = getPreviousExercisePerformance(workoutLogs, item.exerciseId);
-      const prevWorking = prev?.exercise.sets.filter(
-        (s) => s.completed && s.setType !== 'warmup'
-      );
-      const sets: LoggedSet[] = Array.from({ length: item.sets }).map((_, i) => {
-        const refSet = prevWorking?.[i] ?? prevWorking?.[prevWorking.length - 1];
-        return {
-          id: `set_${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${i}`,
-          setType: item.defaultSetType,
-          weightKg: refSet?.weightKg ?? 0,
-          reps: refSet?.reps ?? item.repMin,
-          rir: item.targetRir,
-          completed: false,
-        };
-      });
-
-      return {
-        id: `lex_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        exerciseId: item.exerciseId,
-        supersetGroup: item.supersetGroup,
-        note: item.note,
-        sets,
-      };
+  const handleSaveOverride = async (
+    exerciseId: string,
+    next: Partial<ExerciseOverride>
+  ) => {
+    const existing = overridesMap[exerciseId];
+    await db.exerciseOverrides.put({
+      ...existing,
+      ...next,
+      exerciseId,
+      updatedAt: Date.now(),
     });
+  };
 
-    await db.activeSession.put({
-      id: 'current',
-      routineId: routine.id,
-      routineName: routine.name,
-      dayId: day.id,
-      dayName: day.name,
-      startedAt: Date.now(),
-      exercises: loggedExercises,
-    });
+  const launchDayWorkout = async (routine: Routine, day: RoutineDay) => {
+    const session = buildActiveSessionFromDay(routine, day, workoutLogs);
+    await db.activeSession.put(session);
     navigate('workout');
   };
 
-  const navItems: Array<{ id: AppTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-    { id: 'atlas', label: '動作百科', icon: BookOpen },
-    { id: 'planner', label: '課表規劃', icon: CalendarRange },
-    { id: 'workout', label: '即時紀錄', icon: Dumbbell },
-    { id: 'progress', label: '進度熱圖', icon: Activity },
-    { id: 'methods', label: '訓練法/設定', icon: GraduationCap },
+  const handleStartDayWorkout = async (routine: Routine, day: RoutineDay) => {
+    if (activeSession) {
+      setPendingStart({ routine, day });
+      return;
+    }
+    await launchDayWorkout(routine, day);
+  };
+
+  const navItems: Array<{
+    id: AppTab;
+    label: string;
+    mobileLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'atlas', label: '動作百科', mobileLabel: '百科', icon: BookOpen },
+    { id: 'posture', label: '體態/影片跟練', mobileLabel: '體態跟練', icon: PlayCircle },
+    { id: 'planner', label: '課表規劃', mobileLabel: '課表', icon: CalendarRange },
+    { id: 'workout', label: '即時紀錄', mobileLabel: '紀錄', icon: Dumbbell },
+    { id: 'progress', label: '進度熱圖', mobileLabel: '進度', icon: Activity },
+    { id: 'methods', label: '訓練法/設定', mobileLabel: '設定', icon: GraduationCap },
   ];
 
   if (!ready) {
@@ -218,6 +304,12 @@ export function App() {
       </div>
     );
   }
+
+  const pageFallback = (
+    <div className="surface-card p-8 text-center text-xs text-[var(--text-secondary)]">
+      載入功能模組中...
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col md:flex-row">
@@ -321,6 +413,24 @@ export function App() {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 pb-24 md:pb-8">
+        {pwaState.needRefresh && (
+          <div className="mb-3 rounded-xl border border-[var(--info)]/40 bg-[var(--info-soft)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-[var(--text-primary)]">
+              GymBook 有新版本已就緒，重新載入即可使用最新功能與修復
+            </span>
+            <button
+              type="button"
+              onClick={() => void applyAppUpdate()}
+              className="px-3 py-1.5 rounded-lg btn-accent text-xs inline-flex items-center gap-1 shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>立即更新</span>
+            </button>
+          </div>
+        )}
+
+        <PwaInstallBanner />
+
         {tab === 'atlas' && (
           <AtlasPage
             allExercises={allExercises}
@@ -329,50 +439,69 @@ export function App() {
             profile={profile}
           />
         )}
-        {tab === 'planner' && (
-          <PlannerPage
-            routines={routines}
-            allExercises={allExercises}
-            allExercisesMap={allExercisesMap}
-            profile={profile}
-            onStartDayWorkout={handleStartDayWorkout}
-          />
-        )}
-        {tab === 'workout' && (
-          <WorkoutPage
-            activeSession={activeSession}
-            routines={routines}
-            workoutLogs={workoutLogs}
-            allExercises={allExercises}
-            allExercisesMap={allExercisesMap}
-            overridesMap={overridesMap}
-            profile={profile}
-            onStartRestTimer={startRestTimer}
-            onStopRestTimer={stopRestTimer}
-          />
-        )}
-        {tab === 'progress' && (
-          <ProgressPage
-            workoutLogs={workoutLogs}
-            bodyStats={bodyStats}
-            allExercises={allExercises}
-            allExercisesMap={allExercisesMap}
-            profile={profile}
-          />
-        )}
-        {tab === 'methods' && (
-          <MethodsAndSettingsPage
-            profile={profile}
-            workoutLogs={workoutLogs}
-            bodyStats={bodyStats}
-            allExercisesMap={allExercisesMap}
-          />
-        )}
+
+        <Suspense fallback={pageFallback}>
+          {tab === 'posture' && (
+            <PosturePage
+              allExercises={allExercises}
+              allExercisesMap={allExercisesMap}
+              overridesMap={overridesMap}
+              profile={profile}
+              videoWorkouts={videoWorkouts}
+              videoLogs={videoLogs}
+              onSaveOverride={handleSaveOverride}
+              onStartDayWorkout={handleStartDayWorkout}
+              onNavigate={navigate}
+            />
+          )}
+          {tab === 'planner' && (
+            <PlannerPage
+              routines={routines}
+              allExercises={allExercises}
+              allExercisesMap={allExercisesMap}
+              overridesMap={overridesMap}
+              profile={profile}
+              onSaveOverride={handleSaveOverride}
+              onStartDayWorkout={handleStartDayWorkout}
+            />
+          )}
+          {tab === 'workout' && (
+            <WorkoutPage
+              activeSession={activeSession}
+              routines={routines}
+              workoutLogs={workoutLogs}
+              allExercises={allExercises}
+              allExercisesMap={allExercisesMap}
+              overridesMap={overridesMap}
+              profile={profile}
+              onSaveOverride={handleSaveOverride}
+              onStartRestTimer={startRestTimer}
+              onStopRestTimer={stopRestTimer}
+            />
+          )}
+          {tab === 'progress' && (
+            <ProgressPage
+              workoutLogs={workoutLogs}
+              bodyStats={bodyStats}
+              allExercises={allExercises}
+              allExercisesMap={allExercisesMap}
+              profile={profile}
+            />
+          )}
+          {tab === 'methods' && (
+            <MethodsAndSettingsPage
+              profile={profile}
+              workoutLogs={workoutLogs}
+              bodyStats={bodyStats}
+              allExercisesMap={allExercisesMap}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-t border-[var(--border-subtle)] safe-bottom">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -381,14 +510,16 @@ export function App() {
                 key={item.id}
                 type="button"
                 onClick={() => navigate(item.id)}
-                className={`py-2 px-1 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium relative ${
+                className={`py-2 px-0.5 flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium relative ${
                   active ? 'text-[var(--accent)] font-bold' : 'text-[var(--text-secondary)]'
                 }`}
               >
                 <Icon className="w-5 h-5" />
-                <span className="truncate max-w-full">{item.label}</span>
+                <span className="truncate max-w-full whitespace-nowrap">
+                  {item.mobileLabel}
+                </span>
                 {item.id === 'workout' && activeSession && (
-                  <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-[var(--ok)]" />
+                  <span className="absolute top-1.5 right-3 w-2 h-2 rounded-full bg-[var(--ok)]" />
                 )}
               </button>
             );
@@ -400,7 +531,7 @@ export function App() {
       <RestTimerBar
         remainingSec={restRemaining}
         totalSec={restTotal}
-        isRunning={restRunning}
+        isRunning={restEndAt !== null}
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled((s) => !s)}
         onAdjust={adjustRestTimer}
@@ -414,6 +545,56 @@ export function App() {
           onClose={() => setPlateModalOpen(false)}
         />
       )}
+
+      {/* Confirm overwriting active workout */}
+      {pendingStart && activeSession && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="surface-card w-full max-w-sm rounded-2xl p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[var(--warn-soft)] text-[var(--warn)] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h2 className="font-bold text-base">目前已有進行中的訓練</h2>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  你正在進行「<strong>{activeSession.dayName}</strong>」。要回到原本訓練，還是改為開始「
+                  <strong>{pendingStart.day.name}</strong>」？
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingStart(null);
+                  navigate('workout');
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl btn-ghost text-xs font-semibold"
+              >
+                繼續原本訓練
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingStart;
+                  setPendingStart(null);
+                  void launchDayWorkout(target.routine, target.day);
+                }}
+                className="flex-1 py-2.5 px-3 rounded-xl btn-accent text-xs font-bold"
+              >
+                覆蓋並開始新課表
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* First-time Onboarding (or explicitly re-opened from Settings) */}
+      {ready &&
+        (profile.onboardingCompleted === false ||
+          (profile.onboardingCompleted === undefined && workoutLogs.length === 0)) && (
+          <OnboardingModal profile={profile} onComplete={() => {}} />
+        )}
     </div>
   );
 }

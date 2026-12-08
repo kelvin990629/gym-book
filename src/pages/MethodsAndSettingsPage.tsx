@@ -6,9 +6,13 @@ import {
   CloudDownload,
   CloudUpload,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   Moon,
+  RefreshCw,
+  RotateCcw,
   Settings,
+  ShieldCheck,
   Sun,
   Upload,
   Watch,
@@ -42,6 +46,12 @@ import {
   validateBackupPayload,
 } from '../utils/backup';
 import { pullFromPrivateGist, pushToPrivateGist } from '../utils/gistSync';
+import {
+  APP_VERSION,
+  applyAppUpdate,
+  checkForAppUpdate,
+  usePwaState,
+} from '../utils/pwa';
 
 interface MethodsAndSettingsPageProps {
   profile: UserProfile;
@@ -62,13 +72,31 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
     TRAINING_METHODS[0].id
   );
 
+  const pwaState = usePwaState();
+
   // Sync & Backup Feedback
   const [syncMessage, setSyncMessage] = useState<{
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateMsg(null);
+    const res = await checkForAppUpdate();
+    setCheckingUpdate(false);
+    if (res === 'updated') {
+      setUpdateMsg('偵測到 GymBook 新版本，請點擊右側「立即更新至最新版」！');
+    } else if (res === 'up-to-date') {
+      setUpdateMsg(`目前已是最新正式版 v${APP_VERSION}。`);
+    } else {
+      setUpdateMsg('目前環境未啟用 Service Worker（離線更新僅於 HTTPS / 已安裝 PWA 啟用）。');
+    }
+  };
 
   const updateProfile = async (patch: Partial<UserProfile>) => {
     await db.profile.update('default', { ...patch, updatedAt: Date.now() });
@@ -681,6 +709,81 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>匯出體態 CSV</span>
+              </button>
+            </div>
+          </div>
+
+          {/* About & Version Update */}
+          <div className="surface-card p-4 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[var(--ok)]" />
+                <h2 className="font-bold text-sm">關於 GymBook 與版本更新</h2>
+                <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-mono-num text-[11px] font-bold">
+                  GymBook v{APP_VERSION}
+                </span>
+              </div>
+              <a
+                href="https://github.com/kelvin990629/gym-book"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[var(--info)] hover:underline"
+              >
+                <span>GitHub 官方專案</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+
+            <p className="text-[var(--text-secondary)] leading-relaxed">
+              離線優先 IndexedDB 架構：所有訓練日誌、個人重量、InBody 檢測與設定資料皆完全保存在你的本機瀏覽器中，不經任何第三方伺服器。動作圖庫採用{' '}
+              <a
+                href="https://github.com/yuhonas/free-exercise-db"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--info)] hover:underline"
+              >
+                free-exercise-db
+              </a>
+              （Unlicense 授權）並透過 PWA 自動快取離線瀏覽。
+            </p>
+
+            {updateMsg && (
+              <div className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-[var(--text-primary)]">
+                {updateMsg}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={handleCheckUpdate}
+                className="px-3.5 py-2 rounded-xl btn-ghost inline-flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${checkingUpdate ? 'animate-spin' : ''}`}
+                />
+                <span>檢查最新版本</span>
+              </button>
+
+              {pwaState.needRefresh && (
+                <button
+                  type="button"
+                  onClick={() => void applyAppUpdate()}
+                  className="px-3.5 py-2 rounded-xl btn-accent inline-flex items-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>立即更新至最新版</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void updateProfile({ onboardingCompleted: false })}
+                className="px-3.5 py-2 rounded-xl btn-ghost inline-flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>重新開啟開練快速設定</span>
               </button>
             </div>
           </div>

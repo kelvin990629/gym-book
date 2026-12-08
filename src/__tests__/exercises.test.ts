@@ -43,7 +43,7 @@ describe('Exercise Encyclopedia & Anatomy Integrity', () => {
   });
 
   it('ensures all built-in templates reference valid exercise IDs', () => {
-    expect(BUILT_IN_TEMPLATES.length).toBe(5);
+    expect(BUILT_IN_TEMPLATES.length).toBe(7);
     for (const tpl of BUILT_IN_TEMPLATES) {
       expect(tpl.days.length).toBe(tpl.daysPerWeek);
       for (const day of tpl.days) {

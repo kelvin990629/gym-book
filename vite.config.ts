@@ -65,4 +65,34 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules[\\/]react/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-dexie',
+              test: /node_modules[\\/]dexie/,
+              priority: 25,
+            },
+            {
+              name: 'vendor-icons',
+              test: /node_modules[\\/]lucide-react/,
+              priority: 20,
+            },
+            {
+              name: 'exercises-data',
+              test: /src[\\/]data[\\/]exercises[\\/]/,
+              priority: 15,
+            },
+          ],
+        },
+      },
+    },
+  },
 });

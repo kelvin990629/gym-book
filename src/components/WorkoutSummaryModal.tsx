@@ -10,6 +10,7 @@ import { formatDuration, formatWeight } from '../utils/metrics';
 interface WorkoutSummaryModalProps {
   log: WorkoutLog;
   newPrNames: string[];
+  baselinePrNames?: string[];
   profile: UserProfile;
   onClose: () => void;
 }
@@ -17,6 +18,7 @@ interface WorkoutSummaryModalProps {
 export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
   log,
   newPrNames,
+  baselinePrNames = [],
   profile,
   onClose,
 }) => {
@@ -35,9 +37,12 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
     );
   };
 
+  const shownBaselines = baselinePrNames.slice(0, 6);
+  const extraBaselineCount = Math.max(0, baselinePrNames.length - shownBaselines.length);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="surface-card w-full max-w-md rounded-2xl p-5 space-y-4">
+      <div className="surface-card w-full max-w-md rounded-2xl p-5 space-y-4 max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-xl bg-[var(--ok-soft)] text-[var(--ok)] flex items-center justify-center">
@@ -96,6 +101,19 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
             </div>
             <div className="text-xs text-[var(--text-primary)]">
               {newPrNames.join('、')}
+            </div>
+          </div>
+        )}
+
+        {shownBaselines.length > 0 && (
+          <div className="rounded-xl border border-[var(--info)]/35 bg-[var(--info-soft)] p-3 space-y-1">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--info)]">
+              <Award className="w-4 h-4" />
+              <span>首次建立個人基準紀錄（下次將自動計算漸進負重目標）</span>
+            </div>
+            <div className="text-xs text-[var(--text-primary)]">
+              {shownBaselines.join('、')}
+              {extraBaselineCount > 0 ? ` 等 ${baselinePrNames.length} 個動作` : ''}
             </div>
           </div>
         )}

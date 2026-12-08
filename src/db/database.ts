@@ -7,6 +7,8 @@ import {
   ExerciseOverride,
   Routine,
   UserProfile,
+  VideoWorkout,
+  VideoWorkoutLog,
   WorkoutLog,
 } from '../types';
 
@@ -34,6 +36,8 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   updatedAt: Date.now(),
 };
 
+const POSTURE_SEED_FLAG = 'gymbook_seeded_posture_tpls_v1';
+
 class GymBookDatabase extends Dexie {
   profile!: Table<UserProfile, 'default'>;
   customExercises!: Table<Exercise, string>;
@@ -42,6 +46,8 @@ class GymBookDatabase extends Dexie {
   workoutLogs!: Table<WorkoutLog, string>;
   bodyStats!: Table<BodyStatEntry, string>;
   activeSession!: Table<ActiveSession, 'current'>;
+  videoWorkouts!: Table<VideoWorkout, string>;
+  videoLogs!: Table<VideoWorkoutLog, string>;
 
   constructor() {
     super('GymBookDB');
@@ -53,6 +59,18 @@ class GymBookDatabase extends Dexie {
       workoutLogs: 'id, startedAt, endedAt, routineId',
       bodyStats: 'id, date, createdAt',
       activeSession: 'id',
+    });
+
+    this.version(2).stores({
+      profile: 'id',
+      customExercises: 'id, groupId, nameZh, nameEn',
+      exerciseOverrides: 'exerciseId, isFavorite',
+      routines: 'id, goal, daysPerWeek, isTemplate, updatedAt',
+      workoutLogs: 'id, startedAt, endedAt, routineId',
+      bodyStats: 'id, date, createdAt',
+      activeSession: 'id',
+      videoWorkouts: 'id, updatedAt',
+      videoLogs: 'id, videoWorkoutId, completedAt',
     });
   }
 }
@@ -72,6 +90,31 @@ export async function ensureDatabaseSeeded(): Promise<void> {
     const routineCount = await db.routines.count();
     if (routineCount === 0) {
       await db.routines.bulkPut(BUILT_IN_TEMPLATES);
+      try {
+        window.localStorage.setItem(POSTURE_SEED_FLAG, '1');
+      } catch {
+        // ignore storage restrictions
+      }
+    } else {
+      let alreadySeeded = false;
+      try {
+        alreadySeeded = window.localStorage.getItem(POSTURE_SEED_FLAG) === '1';
+      } catch {
+        alreadySeeded = false;
+      }
+      if (!alreadySeeded) {
+        const postureTemplates = BUILT_IN_TEMPLATES.filter(
+          (r) => r.id === 'tpl_posture_home_bw' || r.id === 'tpl_home_db_bb_3d'
+        );
+        if (postureTemplates.length > 0) {
+          await db.routines.bulkPut(postureTemplates);
+        }
+        try {
+          window.localStorage.setItem(POSTURE_SEED_FLAG, '1');
+        } catch {
+          // ignore
+        }
+      }
     }
   })();
   return initPromise;
