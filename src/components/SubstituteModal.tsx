@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import { ArrowRightLeft, X } from 'lucide-react';
-import { EQUIPMENT_LABELS, RESISTANCE_LABELS } from '../data/exercises';
-import { SUB_MUSCLES } from '../data/muscles';
+import { getEquipmentLabel, getResistanceLabel } from '../data/exercises';
+import { getSubMuscleName } from '../data/muscles';
 import { findBestSubstitutes } from '../engine/prescription';
+import { getExerciseSubtitle, getExerciseTitle, useLanguage } from '../i18n';
 import { EquipmentType, Exercise } from '../types';
 import { ExerciseThumbnail } from './ExerciseThumbnail';
 
@@ -21,6 +22,7 @@ export const SubstituteModal: React.FC<SubstituteModalProps> = ({
   onSelectSubstitute,
   onClose,
 }) => {
+  const { lang, bi } = useLanguage();
   const substitutes = useMemo(
     () => findBestSubstitutes(sourceExercise, allExercises, availableEquipment, 6),
     [sourceExercise, allExercises, availableEquipment]
@@ -33,15 +35,20 @@ export const SubstituteModal: React.FC<SubstituteModalProps> = ({
           <div>
             <div className="flex items-center gap-2 font-bold text-base">
               <ArrowRightLeft className="w-4 h-4 text-[var(--accent)]" />
-              <span>器材被佔用？一鍵替換同部位動作</span>
+              <span>
+                {bi('器材被佔用？一鍵替換同部位動作', 'Equipment Taken? 1-Tap Swap')}
+              </span>
             </div>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              原動作：{sourceExercise.nameZh} ({sourceExercise.nameEn})
+              {bi('原動作：', 'Replacing: ')}
+              {getExerciseTitle(sourceExercise, lang)}
+              {getExerciseSubtitle(sourceExercise, lang) ? ` (${sourceExercise.nameEn})` : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label={bi('關閉視窗', 'Close')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
           >
             <X className="w-5 h-5" />
@@ -49,38 +56,47 @@ export const SubstituteModal: React.FC<SubstituteModalProps> = ({
         </div>
 
         <div className="p-4 overflow-y-auto space-y-2.5">
-          {substitutes.map((sub) => (
-            <button
-              key={sub.id}
-              type="button"
-              onClick={() => onSelectSubstitute(sub)}
-              className="w-full text-left elevated-panel p-3.5 hover:border-[var(--accent)] transition flex items-center justify-between gap-3"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <ExerciseThumbnail exercise={sub} size="sm" />
-                <div className="space-y-1 min-w-0">
-                  <div className="font-semibold text-sm text-[var(--text-primary)] truncate">
-                    {sub.nameZh}
-                  </div>
-                  <div className="text-xs text-[var(--text-secondary)] truncate">{sub.nameEn}</div>
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)]">
-                      {EQUIPMENT_LABELS[sub.equipment]}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[11px] text-[var(--accent)]">
-                      {sub.primaryMuscles.map((m) => SUB_MUSCLES[m].nameZh.split('（')[0]).join(' / ')}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-muted)]">
-                      {RESISTANCE_LABELS[sub.resistanceProfile]}
-                    </span>
+          {substitutes.map((sub) => {
+            const subSubtitle = getExerciseSubtitle(sub, lang);
+            return (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => onSelectSubstitute(sub)}
+                className="w-full text-left elevated-panel p-3.5 hover:border-[var(--accent)] transition flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <ExerciseThumbnail exercise={sub} size="sm" />
+                  <div className="space-y-1 min-w-0">
+                    <div className="font-semibold text-sm text-[var(--text-primary)] truncate">
+                      {getExerciseTitle(sub, lang)}
+                    </div>
+                    {subSubtitle && (
+                      <div className="text-xs text-[var(--text-secondary)] truncate">
+                        {subSubtitle}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)]">
+                        {getEquipmentLabel(sub.equipment, lang)}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[11px] text-[var(--accent)]">
+                        {sub.primaryMuscles
+                          .map((m) => getSubMuscleName(m, lang).split('（')[0])
+                          .join(' / ')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-muted)]">
+                        {getResistanceLabel(sub.resistanceProfile, lang)}
+                      </span>
+                    </div>
                   </div>
                 </div>
-              </div>
-              <span className="shrink-0 px-2.5 py-1.5 rounded-lg btn-accent text-xs">
-                替換
-              </span>
-            </button>
-          ))}
+                <span className="shrink-0 px-2.5 py-1.5 rounded-lg btn-accent text-xs">
+                  {bi('替換', 'Swap')}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

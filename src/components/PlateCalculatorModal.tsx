@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Calculator, X } from 'lucide-react';
+import { useLanguage } from '../i18n';
 import { calculatePlatesPerSide } from '../utils/plates';
 
 interface PlateCalculatorModalProps {
@@ -25,6 +26,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
   unit: defaultUnit,
   onClose,
 }) => {
+  const { isEn, bi } = useLanguage();
   const [unit, setUnit] = useState<'kg' | 'lb'>(defaultUnit);
   const [barWeight, setBarWeight] = useState<number>(defaultUnit === 'kg' ? 20 : 45);
   const [targetWeight, setTargetWeight] = useState<number>(
@@ -60,19 +62,19 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-base">
             <Calculator className="w-5 h-5 text-[var(--accent)]" />
-            <span>槓片配重計算器</span>
+            <span>{bi('槓片配重計算器', 'Plate Calculator')}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-            aria-label="關閉"
+            aria-label={bi('關閉', 'Close')}
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg p-1 bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">
             {(['kg', 'lb'] as const).map((u) => (
               <button
@@ -91,7 +93,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
           </div>
 
           <div className="flex-1 flex items-center justify-end gap-1.5 text-xs">
-            <span className="text-[var(--text-secondary)]">空槓：</span>
+            <span className="text-[var(--text-secondary)]">{bi('空槓：', 'Bar:')}</span>
             {barPresets.map((bw) => (
               <button
                 key={bw}
@@ -111,7 +113,7 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
 
         <div className="elevated-panel p-3.5 space-y-2">
           <label className="text-xs text-[var(--text-secondary)] block">
-            目標總重量 ({unit})
+            {bi(`目標總重量 (${unit})`, `Target Weight (${unit})`)}
           </label>
           <div className="flex items-center gap-2">
             <button
@@ -119,6 +121,10 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
               onClick={() =>
                 setTargetWeight((w) => Math.max(barWeight, w - (unit === 'kg' ? 2.5 : 5)))
               }
+              aria-label={bi(
+                `減少 ${unit === 'kg' ? '2.5' : '5'} ${unit}`,
+                `Decrease by ${unit === 'kg' ? '2.5' : '5'} ${unit}`
+              )}
               className="px-3 py-2 rounded-lg btn-ghost font-mono-num text-sm font-bold"
             >
               -{unit === 'kg' ? '2.5' : '5'}
@@ -127,12 +133,17 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
               type="number"
               step={unit === 'kg' ? 1.25 : 2.5}
               value={targetWeight}
+              aria-label={bi(`目標總重量 (${unit})`, `Target weight (${unit})`)}
               onChange={(e) => setTargetWeight(Math.max(0, Number(e.target.value)))}
-              className="flex-1 text-center font-mono-num text-2xl font-bold bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg py-1.5 text-[var(--text-primary)]"
+              className="flex-1 min-w-0 text-center font-mono-num text-2xl font-bold bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg py-1.5 text-[var(--text-primary)]"
             />
             <button
               type="button"
               onClick={() => setTargetWeight((w) => w + (unit === 'kg' ? 2.5 : 5))}
+              aria-label={bi(
+                `增加 ${unit === 'kg' ? '2.5' : '5'} ${unit}`,
+                `Increase by ${unit === 'kg' ? '2.5' : '5'} ${unit}`
+              )}
               className="px-3 py-2 rounded-lg btn-ghost font-mono-num text-sm font-bold"
             >
               +{unit === 'kg' ? '2.5' : '5'}
@@ -141,16 +152,22 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span>每邊需裝槓片（Per Side）</span>
+          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] gap-2">
+            <span>{bi('每邊需裝槓片（Per Side）', 'Plates Per Side')}</span>
             <span className="font-mono-num text-[var(--text-primary)] font-semibold">
-              實際總重：{result.achievableWeight} {unit}
+              {bi(
+                `實際總重：${result.achievableWeight} ${unit}`,
+                `Actual Total: ${result.achievableWeight} ${unit}`
+              )}
             </span>
           </div>
 
           {result.perSide.length === 0 ? (
             <div className="elevated-panel p-4 text-center text-sm text-[var(--text-secondary)]">
-              僅空槓 ({barWeight} {unit})，不需額外裝片
+              {bi(
+                `僅空槓 (${barWeight} ${unit})，不需額外裝片`,
+                `Empty bar only (${barWeight} ${unit}) — no plates needed`
+              )}
             </div>
           ) : (
             <div className="elevated-panel p-3.5 space-y-3">
@@ -177,13 +194,24 @@ export const PlateCalculatorModal: React.FC<PlateCalculatorModalProps> = ({
                     key={p.weight}
                     className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs font-mono-num"
                   >
-                    {p.weight} {unit} × <strong>{p.count}</strong> 片/邊
+                    {isEn ? (
+                      <>
+                        {p.weight} {unit} × <strong>{p.count}</strong> / side
+                      </>
+                    ) : (
+                      <>
+                        {p.weight} {unit} × <strong>{p.count}</strong> 片/邊
+                      </>
+                    )}
                   </span>
                 ))}
               </div>
               {result.remainderPerSide > 0 && (
                 <p className="text-[11px] text-[var(--warn)]">
-                  提示：單邊尚有 {result.remainderPerSide} {unit} 無法以標準槓片湊齊
+                  {bi(
+                    `提示：單邊尚有 ${result.remainderPerSide} ${unit} 無法以標準槓片湊齊`,
+                    `Note: ${result.remainderPerSide} ${unit} per side cannot be matched with standard plates`
+                  )}
                 </p>
               )}
             </div>

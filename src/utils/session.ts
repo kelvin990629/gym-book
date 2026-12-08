@@ -1,5 +1,6 @@
 import {
   ActiveSession,
+  AppLanguage,
   Exercise,
   LoggedExercise,
   LoggedSet,
@@ -62,7 +63,8 @@ export function buildActiveSessionFromDay(
 export function evaluateSessionPrs(
   exercises: LoggedExercise[],
   historicalLogs: WorkoutLog[],
-  allExercisesMap: Record<string, Exercise>
+  allExercisesMap: Record<string, Exercise>,
+  lang: AppLanguage = 'zh-TW'
 ): { newPrNames: string[]; baselinePrNames: string[] } {
   const newPrNames: string[] = [];
   const baselinePrNames: string[] = [];
@@ -88,11 +90,12 @@ export function evaluateSessionPrs(
 
     const def = allExercisesMap[loggedEx.exerciseId];
     if (!def) continue;
+    const label = lang === 'en' ? def.nameEn || def.nameZh : def.nameZh;
 
     if (historicalBest > 0 && sessionBest1Rm > historicalBest) {
-      if (!newPrNames.includes(def.nameZh)) newPrNames.push(def.nameZh);
+      if (!newPrNames.includes(label)) newPrNames.push(label);
     } else if (historicalBest === 0) {
-      if (!baselinePrNames.includes(def.nameZh)) baselinePrNames.push(def.nameZh);
+      if (!baselinePrNames.includes(label)) baselinePrNames.push(label);
     }
   }
 
@@ -158,7 +161,10 @@ export function combineLocalDateTime(dateStr: string, timeStr: string): number {
   return Number.isFinite(local.getTime()) ? local.getTime() : Date.now();
 }
 
-export function buildPastWorkoutLog(input: PastWorkoutInput): WorkoutLog {
+export function buildPastWorkoutLog(
+  input: PastWorkoutInput,
+  lang: AppLanguage = 'zh-TW'
+): WorkoutLog {
   const durationSec = Math.max(60, Math.round(input.durationMin * 60));
   const startedAt = Number.isFinite(input.startedAt)
     ? input.startedAt
@@ -168,8 +174,8 @@ export function buildPastWorkoutLog(input: PastWorkoutInput): WorkoutLog {
 
   return {
     id: `log_past_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    routineName: input.routineName?.trim() || '補登過往訓練',
-    dayName: input.dayName.trim() || '過往訓練紀錄',
+    routineName: input.routineName?.trim() || (lang === 'en' ? 'Past Workout Log' : '補登過往訓練'),
+    dayName: input.dayName.trim() || (lang === 'en' ? 'Past Workout' : '過往訓練紀錄'),
     startedAt,
     endedAt,
     durationSec,

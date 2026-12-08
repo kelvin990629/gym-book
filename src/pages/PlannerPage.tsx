@@ -15,9 +15,24 @@ import {
 } from 'lucide-react';
 import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
 import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
-import { EQUIPMENT_LABELS, SET_TYPE_LABELS } from '../data/exercises';
-import { MUSCLE_GROUPS, MUSCLE_GROUP_ORDER, SUB_MUSCLES } from '../data/muscles';
+import {
+  getEquipmentLabel,
+  getSetTypeInfo,
+  SET_TYPE_LABELS,
+} from '../data/exercises';
+import {
+  getMuscleGroupName,
+  getSubMuscleName,
+  MUSCLE_GROUP_ORDER,
+} from '../data/muscles';
 import { BUILT_IN_TEMPLATES } from '../data/templates';
+import {
+  getRoutineDayFocus,
+  getRoutineDayName,
+  getRoutineDesc,
+  getRoutineItemNote,
+  getRoutineName,
+} from '../data/templatesEn';
 import { db } from '../db/database';
 import {
   calculateRoutineWeeklyVolume,
@@ -25,6 +40,7 @@ import {
   getRecommendedPrescription,
   VolumeStatus,
 } from '../engine/prescription';
+import { getExerciseSubtitle, getExerciseTitle, useLanguage } from '../i18n';
 import {
   Exercise,
   ExerciseOverride,
@@ -50,39 +66,6 @@ interface PlannerPageProps {
   onStartDayWorkout: (routine: Routine, day: RoutineDay) => void;
 }
 
-const STATUS_BADGE: Record<VolumeStatus, { label: string; cls: string; bar: string }> = {
-  zero: {
-    label: '未涵蓋',
-    cls: 'bg-[var(--bg-elevated)] text-[var(--text-muted)]',
-    bar: 'bg-[var(--text-muted)]/30',
-  },
-  below_mev: {
-    label: '低於門檻',
-    cls: 'bg-[var(--danger-soft)] text-[var(--danger)]',
-    bar: 'bg-[var(--danger)]',
-  },
-  mev_to_mav: {
-    label: '達門檻 MEV',
-    cls: 'bg-[var(--info-soft)] text-[var(--info)]',
-    bar: 'bg-[var(--info)]',
-  },
-  optimal_mav: {
-    label: '最佳區間 MAV',
-    cls: 'bg-[var(--ok-soft)] text-[var(--ok)]',
-    bar: 'bg-[var(--ok)]',
-  },
-  approaching_mrv: {
-    label: '偏高訓練量',
-    cls: 'bg-[var(--warn-soft)] text-[var(--warn)]',
-    bar: 'bg-[var(--warn)]',
-  },
-  above_mrv: {
-    label: '過量風險 MRV',
-    cls: 'bg-[var(--danger-soft)] text-[var(--danger)]',
-    bar: 'bg-[var(--danger)]',
-  },
-};
-
 export const PlannerPage: React.FC<PlannerPageProps> = ({
   routines,
   allExercises,
@@ -92,6 +75,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
   onSaveOverride,
   onStartDayWorkout,
 }) => {
+  const { lang, bi } = useLanguage();
   const [selectedId, setSelectedId] = useState<string>(routines[0]?.id ?? '');
   const [activeDayIdx, setActiveDayIdx] = useState(0);
   const [showVolumeAudit, setShowVolumeAudit] = useState(true);
@@ -108,6 +92,43 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
   const [genPriority, setGenPriority] = useState<MuscleGroupId[]>([]);
   const [genName, setGenName] = useState('');
 
+  const statusBadgeMap: Record<VolumeStatus, { label: string; cls: string; bar: string }> =
+    useMemo(
+      () => ({
+        zero: {
+          label: bi('未涵蓋', 'Uncovered'),
+          cls: 'bg-[var(--bg-elevated)] text-[var(--text-muted)]',
+          bar: 'bg-[var(--text-muted)]/30',
+        },
+        below_mev: {
+          label: bi('低於門檻', 'Below MEV'),
+          cls: 'bg-[var(--danger-soft)] text-[var(--danger)]',
+          bar: 'bg-[var(--danger)]',
+        },
+        mev_to_mav: {
+          label: bi('達門檻 MEV', 'MEV Met'),
+          cls: 'bg-[var(--info-soft)] text-[var(--info)]',
+          bar: 'bg-[var(--info)]',
+        },
+        optimal_mav: {
+          label: bi('最佳區間 MAV', 'Optimal MAV'),
+          cls: 'bg-[var(--ok-soft)] text-[var(--ok)]',
+          bar: 'bg-[var(--ok)]',
+        },
+        approaching_mrv: {
+          label: bi('偏高訓練量', 'High Volume'),
+          cls: 'bg-[var(--warn-soft)] text-[var(--warn)]',
+          bar: 'bg-[var(--warn)]',
+        },
+        above_mrv: {
+          label: bi('過量風險 MRV', 'Above MRV'),
+          cls: 'bg-[var(--danger-soft)] text-[var(--danger)]',
+          bar: 'bg-[var(--danger)]',
+        },
+      }),
+      [bi]
+    );
+
   const selectedRoutine = useMemo(
     () => routines.find((r) => r.id === selectedId) ?? routines[0] ?? null,
     [routines, selectedId]
@@ -115,8 +136,8 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
 
   const volumeReport = useMemo(() => {
     if (!selectedRoutine) return [];
-    return calculateRoutineWeeklyVolume(selectedRoutine, allExercisesMap, profile);
-  }, [selectedRoutine, allExercisesMap, profile]);
+    return calculateRoutineWeeklyVolume(selectedRoutine, allExercisesMap, profile, lang);
+  }, [selectedRoutine, allExercisesMap, profile, lang]);
 
   const summaryCounts = useMemo(() => {
     let optimal = 0;
@@ -137,7 +158,10 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
   const handleRestoreTemplates = async () => {
     await db.routines.bulkPut(BUILT_IN_TEMPLATES);
     setNoticeText(
-      `已還原／補齊 ${BUILT_IN_TEMPLATES.length} 套內建科學課表範本（不會影響你的自訂課表）。`
+      bi(
+        `已還原／補齊 ${BUILT_IN_TEMPLATES.length} 套內建科學課表範本（不會影響你的自訂課表）。`,
+        `Restored ${BUILT_IN_TEMPLATES.length} built-in scientific templates (your custom routines stay untouched).`
+      )
     );
     window.setTimeout(() => setNoticeText(null), 3500);
   };
@@ -147,7 +171,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
     const copy: Routine = {
       ...r,
       id: `routine_${ts}`,
-      name: `${r.name} (自訂複製)`,
+      name: `${getRoutineName(r, lang)} (${bi('自訂複製', 'Copy')})`,
       isTemplate: false,
       createdAt: ts,
       updatedAt: ts,
@@ -161,15 +185,23 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
     const ts = Date.now();
     const fresh: Routine = {
       id: `routine_${ts}`,
-      name: '我的新自訂課表',
-      descriptionZh: '自由編排每天訓練動作與組數',
+      name: bi('我的新自訂課表', 'My Custom Split'),
+      descriptionZh: bi(
+        '自由編排每天訓練動作與組數',
+        'Build your own training days, exercises, and set volumes'
+      ),
       goal: profile.goal,
       daysPerWeek: 3,
       isTemplate: false,
       createdAt: ts,
       updatedAt: ts,
       days: [
-        { id: `d_${ts}_1`, name: 'Day 1 · 推日 / 上肢', focusZh: '自訂訓練日', exercises: [] },
+        {
+          id: `d_${ts}_1`,
+          name: bi('Day 1 · 推日 / 上肢', 'Day 1 · Push / Upper'),
+          focusZh: bi('自訂訓練日', 'Custom Training Day'),
+          exercises: [],
+        },
       ],
     };
     await db.routines.put(fresh);
@@ -186,8 +218,10 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
         daysPerWeek: genDays,
         availableEquipment: profile.availableEquipment,
         priorityGroups: genPriority,
+        lang,
       },
-      allExercises
+      allExercises,
+      lang
     );
     await db.routines.put(generated);
     setSelectedId(generated.id);
@@ -243,7 +277,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
 
   const handleAddExerciseToDay = async (ex: Exercise) => {
     if (!selectedRoutine || !pickerDayId) return;
-    const rx = getRecommendedPrescription(ex, profile);
+    const rx = getRecommendedPrescription(ex, profile, lang);
     const newItem: RoutineExerciseItem = {
       id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       exerciseId: ex.id,
@@ -269,8 +303,8 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
       ...selectedRoutine.days,
       {
         id: `day_${Date.now()}`,
-        name: `Day ${n} · 新訓練日`,
-        focusZh: '自訂重點',
+        name: `Day ${n} · ${bi('新訓練日', 'New Day')}`,
+        focusZh: bi('自訂重點', 'Custom Focus'),
         exercises: [],
       },
     ];
@@ -298,10 +332,13 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            課表規劃與科學組數檢核
+            {bi('課表規劃與科學組數檢核', 'Split Planner & Weekly Volume Audit')}
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            自動計算 27 個細部部位每週有效組數（主攻 1.0＋協同 0.5），對照個人 MEV/MAV/MRV 最佳範圍
+            {bi(
+              '自動計算 27 個細部部位每週有效組數（主攻 1.0＋協同 0.5），對照個人 MEV/MAV/MRV 最佳範圍',
+              'Tracks effective weekly sets across 27 sub-muscles (1.0 primary + 0.5 synergist) against MEV/MAV/MRV landmarks'
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -309,10 +346,13 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             type="button"
             onClick={handleRestoreTemplates}
             className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
-            title={`還原 ${BUILT_IN_TEMPLATES.length} 套系統內建範本課表（不刪除自訂課表）`}
+            title={bi(
+              `還原 ${BUILT_IN_TEMPLATES.length} 套系統內建範本課表（不刪除自訂課表）`,
+              `Restore all ${BUILT_IN_TEMPLATES.length} built-in templates (keeps custom splits)`
+            )}
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>還原內建範本</span>
+            <span>{bi('還原內建範本', 'Restore Templates')}</span>
           </button>
           <button
             type="button"
@@ -320,7 +360,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>空白課表</span>
+            <span>{bi('空白課表', 'New Blank')}</span>
           </button>
           <button
             type="button"
@@ -328,7 +368,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             className="px-3.5 py-2 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" />
-            <span>一鍵科學生成課表</span>
+            <span>{bi('一鍵科學生成課表', 'Smart Split Generator')}</span>
           </button>
         </div>
       </div>
@@ -358,10 +398,15 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
               }`}
             >
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold truncate">{r.name}</span>
+                <span className="text-xs font-bold truncate">
+                  {getRoutineName(r, lang)}
+                </span>
               </div>
               <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                每週 {r.days.length} 天 {r.isTemplate ? '· 內建科學範本' : '· 我的課表'}
+                {bi(`每週 ${r.days.length} 天`, `${r.days.length} days/wk`)}{' '}
+                {r.isTemplate
+                  ? bi('· 內建科學範本', '· Built-in Template')
+                  : bi('· 我的課表', '· Custom Split')}
               </div>
             </button>
           );
@@ -376,14 +421,15 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
               <div className="flex-1 min-w-[200px] space-y-1">
                 <input
                   type="text"
-                  value={selectedRoutine.name}
+                  value={getRoutineName(selectedRoutine, lang)}
                   onChange={(e) =>
                     updateRoutine({ ...selectedRoutine, name: e.target.value })
                   }
+                  aria-label={bi('課表名稱', 'Routine name')}
                   className="w-full bg-transparent text-base sm:text-lg font-bold border-b border-transparent focus:border-[var(--accent)] focus:outline-none pb-0.5"
                 />
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {selectedRoutine.descriptionZh}
+                  {getRoutineDesc(selectedRoutine, lang)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -393,7 +439,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                   className="px-2.5 py-1.5 rounded-lg btn-ghost text-xs inline-flex items-center gap-1"
                 >
                   <Copy className="w-3.5 h-3.5" />
-                  <span>複製修改</span>
+                  <span>{bi('複製修改', 'Duplicate')}</span>
                 </button>
                 {routines.length > 1 && (
                   <button
@@ -402,7 +448,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                     className="px-2.5 py-1.5 rounded-lg btn-ghost text-xs text-[var(--danger)] inline-flex items-center gap-1"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>刪除</span>
+                    <span>{bi('刪除', 'Delete')}</span>
                   </button>
                 )}
               </div>
@@ -413,17 +459,17 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
               <div className="flex items-center gap-3 text-xs">
                 <span className="inline-flex items-center gap-1 font-semibold">
                   <Activity className="w-4 h-4 text-[var(--accent)]" />
-                  每週最佳組數健康度：
+                  {bi('每週最佳組數健康度：', 'Weekly Set Volume Health:')}
                 </span>
                 <span className="text-[var(--ok)] font-mono-num">
-                  達標 {summaryCounts.optimal}
+                  {bi('達標', 'Optimal')} {summaryCounts.optimal}
                 </span>
                 <span className="text-[var(--text-secondary)] font-mono-num">
-                  偏低 {summaryCounts.under}
+                  {bi('偏低', 'Low')} {summaryCounts.under}
                 </span>
                 {summaryCounts.over > 0 && (
                   <span className="text-[var(--danger)] font-mono-num">
-                    過高 {summaryCounts.over}
+                    {bi('過高', 'High')} {summaryCounts.over}
                   </span>
                 )}
               </div>
@@ -432,15 +478,16 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                 onClick={() => setShowVolumeAudit((s) => !s)}
                 className="text-xs text-[var(--accent)] font-semibold hover:underline"
               >
-                {showVolumeAudit ? '收合細部組數表' : '展開 27 部位科學分析'}
+                {showVolumeAudit
+                  ? bi('收合細部組數表', 'Hide Volume Table')
+                  : bi('展開 27 部位科學分析', 'Show 27 Sub-Muscle Audit')}
               </button>
             </div>
 
             {showVolumeAudit && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 pt-2">
                 {volumeReport.map((rep) => {
-                  const info = SUB_MUSCLES[rep.subMuscleId];
-                  const badge = STATUS_BADGE[rep.status];
+                  const badge = statusBadgeMap[rep.status];
                   const fillPct = Math.min(
                     100,
                     Math.round((rep.effectiveSets / Math.max(1, rep.landmarks.mrv)) * 100)
@@ -452,7 +499,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="font-semibold truncate">
-                          {info.nameZh.split('（')[0]}
+                          {getSubMuscleName(rep.subMuscleId, lang).split('（')[0]}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${badge.cls}`}
@@ -463,18 +510,18 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
 
                       <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] font-mono-num">
                         <span>
-                          實際{' '}
+                          {bi('實際', 'Net')}{' '}
                           <strong className="text-[var(--text-primary)]">
                             {rep.effectiveSets}
                           </strong>{' '}
-                          組
+                          {bi('組', 'sets')}
                           <span className="text-[var(--text-muted)] ml-1">
                             ({rep.directSets}+{rep.synergistSets})
                           </span>
                         </span>
                         <span>
-                          MAV {rep.landmarks.mavMin}-{rep.landmarks.mavMax} / 上限{' '}
-                          {rep.landmarks.mrv}
+                          MAV {rep.landmarks.mavMin}-{rep.landmarks.mavMax} /{' '}
+                          {bi('上限', 'MRV')} {rep.landmarks.mrv}
                         </span>
                       </div>
 
@@ -493,27 +540,30 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
 
           {/* Day Tabs */}
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-            {selectedRoutine.days.map((day, i) => (
-              <button
-                key={day.id}
-                type="button"
-                onClick={() => setActiveDayIdx(i)}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold shrink-0 transition ${
-                  i === activeDayIdx
-                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                    : 'btn-ghost'
-                }`}
-              >
-                {day.name.split('·')[0].trim()}
-              </button>
-            ))}
+            {selectedRoutine.days.map((day, i) => {
+              const displayDayName = getRoutineDayName(day, lang);
+              return (
+                <button
+                  key={day.id}
+                  type="button"
+                  onClick={() => setActiveDayIdx(i)}
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold shrink-0 transition ${
+                    i === activeDayIdx
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                      : 'btn-ghost'
+                  }`}
+                >
+                  {displayDayName.split('·')[0].trim()}
+                </button>
+              );
+            })}
             <button
               type="button"
               onClick={handleAddDay}
               className="px-2.5 py-2 rounded-xl btn-ghost text-xs shrink-0 inline-flex items-center gap-1"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>加一天</span>
+              <span>{bi('加一天', '+ Add Day')}</span>
             </button>
           </div>
 
@@ -524,17 +574,18 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                 <div className="flex-1 min-w-[200px]">
                   <input
                     type="text"
-                    value={currentDay.name}
+                    value={getRoutineDayName(currentDay, lang)}
                     onChange={async (e) => {
                       const nextDays = selectedRoutine.days.map((d) =>
                         d.id === currentDay.id ? { ...d, name: e.target.value } : d
                       );
                       await updateRoutine({ ...selectedRoutine, days: nextDays });
                     }}
+                    aria-label={bi('訓練日名稱', 'Day name')}
                     className="w-full bg-transparent text-base font-bold focus:outline-none focus:text-[var(--accent)]"
                   />
                   <p className="text-xs text-[var(--text-secondary)]">
-                    {currentDay.focusZh}
+                    {getRoutineDayFocus(currentDay, lang)}
                   </p>
                 </div>
 
@@ -545,7 +596,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                     className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>加入動作</span>
+                    <span>{bi('加入動作', 'Add Exercise')}</span>
                   </button>
                   <button
                     type="button"
@@ -553,20 +604,31 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                     className="px-3.5 py-2 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>開始今日訓練</span>
+                    <span>{bi('開始今日訓練', 'Start Workout')}</span>
                   </button>
                 </div>
               </div>
 
               {currentDay.exercises.length === 0 ? (
                 <div className="py-8 text-center text-xs text-[var(--text-secondary)]">
-                  這天還沒有安排動作，點擊「加入動作」從動作百科挑選吧！
+                  {bi(
+                    '這天還沒有安排動作，點擊「加入動作」從動作百科挑選吧！',
+                    'No exercises on this day yet. Click "Add Exercise" to pick from the Atlas!'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-2.5">
                   {currentDay.exercises.map((item, idx) => {
                     const ex = allExercisesMap[item.exerciseId];
                     if (!ex) return null;
+                    const exTitle = getExerciseTitle(ex, lang);
+                    const exSub = getExerciseSubtitle(ex, lang);
+                    const eqShort =
+                      lang === 'en'
+                        ? getEquipmentLabel(ex.equipment, lang)
+                        : getEquipmentLabel(ex.equipment, lang).split(' ')[0];
+                    const itemNote = getRoutineItemNote(item, lang);
+
                     return (
                       <div
                         key={item.id}
@@ -576,7 +638,10 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                           type="button"
                           onClick={() => setDetailExercise(ex)}
                           className="flex items-center gap-3 min-w-0 text-left group flex-1"
-                          title="點擊檢視動作示範、常見錯誤與器材筆記"
+                          title={bi(
+                            '點擊檢視動作示範、常見錯誤與器材筆記',
+                            'Tap for form demos, common mistakes & setup notes'
+                          )}
                         >
                           <ExerciseThumbnail exercise={ex} size="sm" />
                           <div className="space-y-1 min-w-0">
@@ -585,28 +650,34 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                                 #{idx + 1}
                               </span>
                               <span className="font-bold text-sm truncate group-hover:text-[var(--accent)] transition">
-                                {ex.nameZh}
+                                {exTitle}
                               </span>
                               {item.supersetGroup && (
                                 <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px] font-bold">
-                                  超級組 {item.supersetGroup}
+                                  {bi('超級組', 'Superset')} {item.supersetGroup}
                                 </span>
                               )}
                             </div>
                             <div className="text-[11px] text-[var(--text-secondary)] flex flex-wrap gap-2">
-                              <span>{ex.nameEn}</span>
-                              <span>·</span>
-                              <span>{EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}</span>
+                              {exSub && (
+                                <>
+                                  <span>{exSub}</span>
+                                  <span>·</span>
+                                </>
+                              )}
+                              <span>{eqShort}</span>
                             </div>
-                            {item.note && (
-                              <p className="text-[11px] text-[var(--info)]">{item.note}</p>
+                            {itemNote && (
+                              <p className="text-[11px] text-[var(--info)]">{itemNote}</p>
                             )}
                           </div>
                         </button>
 
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                           <label className="flex items-center gap-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2 py-1">
-                            <span className="text-[10px] text-[var(--text-muted)]">組</span>
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              {bi('組', 'Sets')}
+                            </span>
                             <input
                               type="number"
                               inputMode="numeric"
@@ -650,11 +721,15 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                               }
                               className="w-7 text-center font-mono-num bg-transparent"
                             />
-                            <span className="text-[10px] text-[var(--text-muted)]">下</span>
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              {bi('下', 'reps')}
+                            </span>
                           </div>
 
                           <label className="flex items-center gap-1 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2 py-1">
-                            <span className="text-[10px] text-[var(--text-muted)]">休</span>
+                            <span className="text-[10px] text-[var(--text-muted)]">
+                              {bi('休', 'Rest')}
+                            </span>
                             <input
                               type="number"
                               inputMode="numeric"
@@ -681,9 +756,9 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                             }
                             className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg px-2 py-1 text-[11px]"
                           >
-                            {Object.entries(SET_TYPE_LABELS).map(([k, v]) => (
+                            {Object.keys(SET_TYPE_LABELS).map((k) => (
                               <option key={k} value={k}>
-                                {v.nameZh}
+                                {getSetTypeInfo(k as SetType, lang).name}
                               </option>
                             ))}
                           </select>
@@ -693,7 +768,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                             onClick={() => handleMoveItem(currentDay.id, idx, -1)}
                             disabled={idx === 0}
                             className="p-1.5 rounded-lg btn-ghost disabled:opacity-30"
-                            title="上移"
+                            title={bi('上移', 'Move up')}
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
@@ -702,7 +777,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                             onClick={() => handleMoveItem(currentDay.id, idx, 1)}
                             disabled={idx === currentDay.exercises.length - 1}
                             className="p-1.5 rounded-lg btn-ghost disabled:opacity-30"
-                            title="下移"
+                            title={bi('下移', 'Move down')}
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
@@ -710,7 +785,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                             type="button"
                             onClick={() => handleDeleteItem(currentDay.id, item.id)}
                             className="p-1.5 rounded-lg btn-ghost text-[var(--danger)]"
-                            title="移除動作"
+                            title={bi('移除動作', 'Remove exercise')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -734,9 +809,12 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-bold text-base">刪除課表</h2>
+                <h2 className="font-bold text-base">{bi('刪除課表', 'Delete Routine')}</h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  確定刪除「<strong>{confirmDeleteRoutine.name}</strong>」嗎？（若為系統內建範本，隨時可點擊「還原內建範本」恢復）
+                  {bi(
+                    `確定刪除「${getRoutineName(confirmDeleteRoutine, lang)}」嗎？（若為系統內建範本，隨時可點擊「還原內建範本」恢復）`,
+                    `Delete "${getRoutineName(confirmDeleteRoutine, lang)}"? (Built-in templates can be restored anytime via Restore Templates.)`
+                  )}
                 </p>
               </div>
             </div>
@@ -746,7 +824,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                 onClick={() => setConfirmDeleteRoutine(null)}
                 className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
               >
-                取消
+                {bi('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -758,7 +836,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
               >
-                確定刪除
+                {bi('確定刪除', 'Delete')}
               </button>
             </div>
           </div>
@@ -785,11 +863,12 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-bold text-base">
                 <Sparkles className="w-5 h-5 text-[var(--accent)]" />
-                <span>一鍵科學生成個人課表</span>
+                <span>{bi('一鍵科學生成個人課表', 'Smart Split Generator')}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowGenerator(false)}
+                aria-label={bi('關閉', 'Close')}
                 className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
               >
                 <X className="w-5 h-5" />
@@ -799,28 +878,28 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             <div className="space-y-3 text-xs">
               <div>
                 <label className="text-[var(--text-secondary)] block mb-1">
-                  課表名稱（選填）
+                  {bi('課表名稱（選填）', 'Routine Name (optional)')}
                 </label>
                 <input
                   type="text"
                   value={genName}
                   onChange={(e) => setGenName(e.target.value)}
-                  placeholder="留空將自動命名"
+                  placeholder={bi('留空將自動命名', 'Leave blank for auto-name')}
                   className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
                 />
               </div>
 
               <div>
                 <label className="text-[var(--text-secondary)] block mb-1.5">
-                  訓練核心目標
+                  {bi('訓練核心目標', 'Primary Training Goal')}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
-                      ['hypertrophy', '肌肥大雕塑'],
-                      ['powerbuilding', '力量＋增肌'],
-                      ['strength', '最大肌力衝PR'],
-                      ['cut', '減脂保肌高效'],
+                      ['hypertrophy', bi('肌肥大雕塑', 'Hypertrophy')],
+                      ['powerbuilding', bi('力量＋增肌', 'Powerbuilding')],
+                      ['strength', bi('最大肌力衝PR', 'Strength PR')],
+                      ['cut', bi('減脂保肌高效', 'Cut & Retain')],
                     ] as const
                   ).map(([k, label]) => (
                     <button
@@ -841,7 +920,10 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
 
               <div>
                 <label className="text-[var(--text-secondary)] block mb-1.5">
-                  每週可訓練天數：<strong className="text-[var(--accent)]">{genDays} 天</strong>
+                  {bi('每週可訓練天數：', 'Weekly Training Days:')}{' '}
+                  <strong className="text-[var(--accent)]">
+                    {genDays} {bi('天', 'days')}
+                  </strong>
                 </label>
                 <div className="flex gap-2">
                   {[2, 3, 4, 5, 6].map((d) => (
@@ -863,7 +945,10 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
 
               <div>
                 <label className="text-[var(--text-secondary)] block mb-1.5">
-                  重點加強弱項肌群（可複選，自動加組數）
+                  {bi(
+                    '重點加強弱項肌群（可複選，自動加組數）',
+                    'Priority Weak Points (adds extra weekly sets)'
+                  )}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {MUSCLE_GROUP_ORDER.map((gid) => {
@@ -885,7 +970,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                             : 'btn-ghost'
                         }`}
                       >
-                        {MUSCLE_GROUPS[gid].nameZh}
+                        {getMuscleGroupName(gid, lang)}
                       </button>
                     );
                   })}
@@ -893,7 +978,10 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
               </div>
 
               <p className="text-[11px] text-[var(--text-muted)]">
-                會自動依據你在「設定」中勾選的可用器材與年資等級篩選最佳動作與組數。
+                {bi(
+                  '會自動依據你在「設定」中勾選的可用器材與年資等級篩選最佳動作與組數。',
+                  'Exercises and set volumes automatically adapt to your equipment & experience level in Settings.'
+                )}
               </p>
             </div>
 
@@ -902,7 +990,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
               onClick={handleGenerateRoutine}
               className="w-full py-2.5 rounded-xl btn-accent text-sm"
             >
-              立即生成並開啟課表
+              {bi('立即生成並開啟課表', 'Generate & Open Routine')}
             </button>
           </div>
         </div>
@@ -920,7 +1008,10 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                   autoFocus
                   value={pickerSearch}
                   onChange={(e) => setPickerSearch(e.target.value)}
-                  placeholder="搜尋要加入的動作（中／英文）..."
+                  placeholder={bi(
+                    '搜尋要加入的動作（中／英文）...',
+                    'Search exercises by name or muscle...'
+                  )}
                   className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] pl-9 pr-3 py-2 text-xs"
                 />
               </div>
@@ -930,33 +1021,43 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                   setPickerDayId(null);
                   setPickerSearch('');
                 }}
+                aria-label={bi('關閉', 'Close')}
                 className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-3 overflow-y-auto space-y-2">
-              {pickerFiltered.slice(0, 60).map((ex) => (
-                <button
-                  key={ex.id}
-                  type="button"
-                  onClick={() => handleAddExerciseToDay(ex)}
-                  className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2.5"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ExerciseThumbnail exercise={ex} size="sm" />
-                    <div className="min-w-0">
-                      <div className="font-semibold text-sm truncate">{ex.nameZh}</div>
-                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                        {ex.nameEn} · {EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}
+              {pickerFiltered.slice(0, 60).map((ex) => {
+                const exTitle = getExerciseTitle(ex, lang);
+                const exSub = getExerciseSubtitle(ex, lang);
+                const eqShort =
+                  lang === 'en'
+                    ? getEquipmentLabel(ex.equipment, lang)
+                    : getEquipmentLabel(ex.equipment, lang).split(' ')[0];
+                return (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => handleAddExerciseToDay(ex)}
+                    className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ExerciseThumbnail exercise={ex} size="sm" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm truncate">{exTitle}</div>
+                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {exSub ? `${exSub} · ` : ''}
+                          {eqShort}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">
-                    加入
-                  </span>
-                </button>
-              ))}
+                    <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">
+                      {bi('加入', 'Add')}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

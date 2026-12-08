@@ -61,6 +61,21 @@ export default defineConfig({
               },
             },
           },
+          {
+            urlPattern:
+              /^https:\/\/(cdn\.jsdelivr\.net\/npm\/tesseract\.js.*|tessdata\.projectnaptha\.com\/.*)/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'tesseract-ocr-assets',
+              expiration: {
+                maxEntries: 30,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
         ],
       },
     }),
@@ -84,6 +99,16 @@ export default defineConfig({
               name: 'vendor-icons',
               test: /node_modules[\\/]lucide-react/,
               priority: 20,
+            },
+            {
+              name: 'vendor-ocr',
+              test: /node_modules[\\/]tesseract\.js/,
+              priority: 19,
+            },
+            {
+              name: 'exercises-en',
+              test: /src[\\/]data[\\/]exercisesEn[\\/]/,
+              priority: 18,
             },
             {
               name: 'exercises-data',

@@ -10,7 +10,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { POSTURE_ISSUE_LABELS } from '../data/postureGuides';
+import { getPostureIssueLabel } from '../data/postureGuides';
 import { db } from '../db/database';
 import {
   extractWorkoutFromVideoWithGemini,
@@ -21,6 +21,7 @@ import {
   parseTimestampToSeconds,
   parseVideoWorkoutText,
 } from '../engine/videoExtractor';
+import { getExerciseTitle, useLanguage } from '../i18n';
 import {
   Exercise,
   PostureIssueId,
@@ -39,12 +40,19 @@ interface VideoImportModalProps {
   onClose: () => void;
 }
 
-const SAMPLE_CHAPTER_TEXT = `00:25 貓牛式胸椎流動 Cat-Cow Stretch 2x10下
+const SAMPLE_CHAPTER_TEXT_ZH = `00:25 貓牛式胸椎流動 Cat-Cow Stretch 2x10下
 01:15 門框胸大肌伸展 Doorway Chest Stretch 2x40秒
 02:20 靠牆天使滑動 Wall Angels 3x12下
 03:45 俯臥 Y-T-W 飛鳥 Prone YTW Raises 啞鈴 1kg 3x10下
 05:10 仰臥臀橋 Glute Bridge 3x15下
 06:40 死蟲式核心穩定 Dead Bug 3x12下`;
+
+const SAMPLE_CHAPTER_TEXT_EN = `00:25 Cat-Cow Thoracic Stretch 2x10 reps
+01:15 Doorway Chest Stretch 2x40s
+02:20 Wall Angels 3x12 reps
+03:45 Prone Y-T-W Raises Dumbbell 1kg 3x10 reps
+05:10 Glute Bridge 3x15 reps
+06:40 Dead Bug 3x12 reps`;
 
 const ALL_POSTURE_TAGS: PostureIssueId[] = [
   'rounded_shoulders',
@@ -61,6 +69,7 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
   onSaved,
   onClose,
 }) => {
+  const { lang, bi } = useLanguage();
   const [videoUrl, setVideoUrl] = useState(initial?.videoUrl ?? '');
   const [youtubeId, setYoutubeId] = useState<string | null>(
     initial?.youtubeId ?? null
@@ -87,6 +96,8 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
     text: string;
   } | null>(null);
   const [thumbError, setThumbError] = useState(false);
+
+  const sampleText = lang === 'en' ? SAMPLE_CHAPTER_TEXT_EN : SAMPLE_CHAPTER_TEXT_ZH;
 
   // Auto-detect YouTube ID & fetch oEmbed title on URL change
   useEffect(() => {
@@ -125,11 +136,14 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
 
   const handleParsePaste = () => {
     setFeedback(null);
-    const parsed = parseVideoWorkoutText(rawChapters, allExercises);
+    const parsed = parseVideoWorkoutText(rawChapters, allExercises, lang);
     if (parsed.length === 0) {
       setFeedback({
         type: 'err',
-        text: '未能從文字中辨識出動作，請每行輸入一個動作名稱（例如「01:15 靠牆天使 3x12下」）。',
+        text: bi(
+          '未能從文字中辨識出動作，請每行輸入一個動作名稱（例如「01:15 靠牆天使 3x12下」）。',
+          'No exercises detected. Put one movement per line (e.g., "01:15 Wall Angels 3x12 reps").'
+        ),
       });
       return;
     }
@@ -137,7 +151,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
     const matchedCount = parsed.filter((e) => e.matchedExerciseId).length;
     setFeedback({
       type: 'ok',
-      text: `成功擷取 ${parsed.length} 個動作（其中 ${matchedCount} 個已自動配對 GymBook 姿勢詳解與圖庫）！可在下方直接微調細節。`,
+      text: bi(
+        `成功擷取 ${parsed.length} 個動作（其中 ${matchedCount} 個已自動配對 GymBook 姿勢詳解與圖庫）！可在下方直接微調細節。`,
+        `Extracted ${parsed.length} exercise(s) (${matchedCount} auto-matched with GymBook form demos)! Adjust details below.`
+      ),
     });
   };
 
@@ -148,7 +165,8 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
       const res = await extractWorkoutFromVideoWithGemini(
         videoUrl,
         geminiKeyDraft,
-        allExercises
+        allExercises,
+        lang
       );
       if (saveGeminiKey && geminiKeyDraft.trim()) {
         await db.profile.update('default', {
@@ -161,13 +179,19 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
       if (res.exercises.length === 0) {
         setFeedback({
           type: 'err',
-          text: 'AI 未能在影片內偵測到明確動作清單，建議改貼影片簡介時間軸文字。',
+          text: bi(
+            'AI 未能在影片內偵測到明確動作清單，建議改貼影片簡介時間軸文字。',
+            'AI did not detect clear exercises in the video. Try pasting the chapter timestamps instead.'
+          ),
         });
       } else {
         setExercises(res.exercises);
         setFeedback({
           type: 'ok',
-          text: `AI 成功看片整理出 ${res.exercises.length} 個跟練動作與負重建議！`,
+          text: bi(
+            `AI 成功看片整理出 ${res.exercises.length} 個跟練動作與負重建議！`,
+            `AI extracted ${res.exercises.length} exercises with weight-progression cues!`
+          ),
         });
       }
     } catch (err) {
@@ -191,8 +215,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
         sets: 3,
         targetReps: 12,
         equipment: 'bodyweight',
-        weightProgressionTipZh:
+        weightProgressionTipZh: bi(
           '純徒手可標準做完後，即可加上 1–3kg 啞鈴或空槓進階。',
+          'Once bodyweight reps feel clean, progress with 1–3kg dumbbells or a light barbell.'
+        ),
       },
     ]);
   };
@@ -221,7 +247,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
     if (cleanExercises.length === 0) {
       setFeedback({
         type: 'err',
-        text: '請至少擷取或手動加入 1 個訓練動作後再儲存。',
+        text: bi(
+          '請至少擷取或手動加入 1 個訓練動作後再儲存。',
+          'Please extract or manually add at least 1 exercise before saving.'
+        ),
       });
       return;
     }
@@ -230,7 +259,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
     if (!norm.url) {
       setFeedback({
         type: 'err',
-        text: '請輸入線上教學／跟練影片網址（YouTube、Shorts、B站或其他影片連結）。',
+        text: bi(
+          '請輸入線上教學／跟練影片網址（YouTube、Shorts、B站或其他影片連結）。',
+          'Please enter a workout video URL (YouTube, Shorts, or any video link).'
+        ),
       });
       return;
     }
@@ -240,7 +272,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
       id: initial?.id ?? `vw_${now}`,
       title:
         title.trim() ||
-        `線上影片跟練課表（${cleanExercises.length} 個動作）`,
+        bi(
+          `線上影片跟練課表（${cleanExercises.length} 個動作）`,
+          `Video Follow-Along Routine (${cleanExercises.length} exercises)`
+        ),
       channelName: channelName.trim() || undefined,
       videoUrl: norm.url,
       youtubeId: norm.youtubeId ?? undefined,
@@ -265,14 +300,16 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
           <div className="flex items-center gap-2">
             <Video className="w-5 h-5 text-[var(--accent)]" />
             <h2 className="font-bold text-base sm:text-lg">
-              {initial ? '編輯影片跟練課表' : '匯入線上訓練影片並擷取動作'}
+              {initial
+                ? bi('編輯影片跟練課表', 'Edit Video Routine')
+                : bi('匯入線上訓練影片並擷取動作', 'Import Follow-Along Video & Extract Routine')}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-            aria-label="關閉"
+            aria-label={bi('關閉', 'Close')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -284,7 +321,7 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
           <div className="elevated-panel p-3.5 space-y-3">
             <div className="font-bold text-sm flex items-center gap-1.5">
               <Link2 className="w-4 h-4 text-[var(--accent)]" />
-              <span>1. 貼上跟練影片連結</span>
+              <span>{bi('1. 貼上跟練影片連結', '1. Paste Video URL')}</span>
             </div>
 
             <div className="space-y-2">
@@ -292,7 +329,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                 type="url"
                 value={videoUrl}
                 onChange={(e) => setVideoUrl(e.target.value)}
-                placeholder="貼上 YouTube / Shorts / 其他健身影片連結（例：https://www.youtube.com/watch?v=...）"
+                placeholder={bi(
+                  '貼上 YouTube / Shorts / 其他健身影片連結（例：https://www.youtube.com/watch?v=...）',
+                  'Paste YouTube / Shorts / workout video URL (e.g. https://www.youtube.com/watch?v=...)'
+                )}
                 className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2.5 text-xs focus:outline-none focus:border-[var(--accent)]"
               />
 
@@ -300,23 +340,29 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                 <div className="flex items-center gap-3 p-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
                   <img
                     src={`https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`}
-                    alt="YouTube 縮圖預覽"
+                    alt={bi('YouTube 縮圖預覽', 'YouTube thumbnail preview')}
                     onError={() => setThumbError(true)}
                     className="w-24 h-14 rounded-lg object-cover bg-[#0D1117] shrink-0"
                   />
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="text-[11px] text-[var(--ok)] font-semibold flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>已識別 YouTube 影片 · 跟練時可直接同步內嵌播放</span>
+                      <span>
+                        {bi(
+                          '已識別 YouTube 影片 · 跟練時可直接同步內嵌播放',
+                          'YouTube video recognized · plays inline during follow-along'
+                        )}
+                      </span>
                     </div>
                     {isLoadingMeta ? (
                       <div className="text-[11px] text-[var(--text-muted)]">
-                        正在自動抓取影片標題...
+                        {bi('正在自動抓取影片標題...', 'Fetching video title...')}
                       </div>
                     ) : (
                       channelName && (
                         <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                          頻道：{channelName}
+                          {bi('頻道：', 'Channel: ')}
+                          {channelName}
                         </div>
                       )
                     )}
@@ -327,19 +373,22 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                    課表名稱（可自訂）
+                    {bi('課表名稱（可自訂）', 'Routine Name (optional)')}
                   </label>
                   <input
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="例：10分鐘圓肩開背居家矯正"
+                    placeholder={bi(
+                      '例：10分鐘圓肩開背居家矯正',
+                      'e.g. 10-Min Rounded Shoulders Home Routine'
+                    )}
                     className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs"
                   />
                 </div>
                 <div>
                   <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                    適合改善體態（可複選）
+                    {bi('適合改善體態（可複選）', 'Posture Focus Tags (multi-select)')}
                   </label>
                   <div className="flex flex-wrap gap-1.5">
                     {ALL_POSTURE_TAGS.map((tag) => {
@@ -355,7 +404,7 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                               : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
                           }`}
                         >
-                          {POSTURE_ISSUE_LABELS[tag]}
+                          {getPostureIssueLabel(tag, lang)}
                         </button>
                       );
                     })}
@@ -367,7 +416,9 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
 
           {/* Step 2: 2 Extraction Tracks */}
           <div className="elevated-panel p-3.5 space-y-3">
-            <div className="font-bold text-sm">2. 擷取影片動作清單（免手動重打）</div>
+            <div className="font-bold text-sm">
+              {bi('2. 擷取影片動作清單（免手動重打）', '2. Extract Movement Checklist')}
+            </div>
 
             <div className="flex gap-1.5 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
               <button
@@ -380,7 +431,12 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                 }`}
               >
                 <ClipboardPaste className="w-3.5 h-3.5" />
-                <span>免金鑰：貼上簡介／時間軸</span>
+                <span>
+                  {bi(
+                    '免金鑰：貼上簡介／時間軸（香港可用）',
+                    'No Key: Paste Chapters / List (Works in HK)'
+                  )}
+                </span>
               </button>
               <button
                 type="button"
@@ -392,7 +448,9 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>AI 看片自動擷取（Gemini）</span>
+                <span>
+                  {bi('進階選填：Gemini 看片（香港不支援）', 'Optional: Gemini AI (Not in HK)')}
+                </span>
               </button>
             </div>
 
@@ -400,21 +458,24 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
                   <span>
-                    複製 YouTube 簡介／留言區的章節時間軸或動作列表貼上（支援時間點、組數次數、秒數、啞鈴／槓鈴與重量）：
+                    {bi(
+                      '複製 YouTube 簡介／留言區的章節時間軸或動作列表貼上（支援時間點、組數次數、秒數、啞鈴／槓鈴與重量）：',
+                      'Paste timestamps, chapter lists, or exercise lines from the YouTube description (supports timestamps, sets x reps, seconds, dumbbell/barbell):'
+                    )}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setRawChapters(SAMPLE_CHAPTER_TEXT)}
+                    onClick={() => setRawChapters(sampleText)}
                     className="text-[var(--info)] hover:underline shrink-0 font-semibold"
                   >
-                    填入範例格式
+                    {bi('填入範例格式', 'Fill sample format')}
                   </button>
                 </div>
                 <textarea
                   rows={5}
                   value={rawChapters}
                   onChange={(e) => setRawChapters(e.target.value)}
-                  placeholder={SAMPLE_CHAPTER_TEXT}
+                  placeholder={sampleText}
                   className="w-full rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-3 font-mono-num text-xs leading-relaxed"
                 />
                 <button
@@ -423,17 +484,26 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                   className="w-full py-2.5 rounded-xl btn-accent font-bold inline-flex items-center justify-center gap-1.5"
                 >
                   <ClipboardPaste className="w-4 h-4" />
-                  <span>立即解析動作清單</span>
+                  <span>{bi('立即解析動作清單', 'Parse Exercise List')}</span>
                 </button>
               </div>
             ) : (
               <div className="space-y-2.5">
+                <div className="p-2.5 rounded-xl bg-[var(--warn-soft)] border border-[var(--warn)]/35 text-[11px] text-[var(--warn)] leading-relaxed">
+                  {bi(
+                    '香港地區提醒：Google Gemini Developer API 目前不支援香港連線（無 VPN 會回傳地區限制錯誤）。建議直接使用左方「免金鑰：貼上簡介／時間軸」或點擊下方「手動加動作」。',
+                    'Hong Kong notice: The consumer Gemini Developer API blocks requests from HK. Use "No Key: Paste Chapters / List" or click "+ Add Exercise" below.'
+                  )}
+                </div>
                 <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                  貼入公開 YouTube 影片與個人 Gemini API Key，AI 會直接觀看影片整理出<strong>所有動作順序、時間點、建議秒數／組數、常見錯誤及居家啞鈴／槓鈴加負重進階法</strong>！
+                  {bi(
+                    '若於支援地區使用，貼入公開 YouTube 影片與個人 Gemini API Key，AI 會觀看影片整理出所有動作順序、時間點與負重建議。',
+                    'In supported regions, paste a public YouTube URL and Gemini API key to auto-extract steps, timestamps, and progression tips.'
+                  )}
                 </p>
                 <div>
                   <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                    Gemini API Key（僅存本機瀏覽器）
+                    {bi('Gemini API Key（僅存本機瀏覽器）', 'Gemini API Key (Stored locally only)')}
                   </label>
                   <input
                     type="password"
@@ -450,7 +520,9 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                     onChange={(e) => setSaveGeminiKey(e.target.checked)}
                     className="rounded"
                   />
-                  <span>記住金鑰於本機設定（同步供 InBody 拍照辨識使用）</span>
+                  <span>
+                    {bi('記住金鑰於本機設定', 'Remember key in local Settings')}
+                  </span>
                 </label>
                 <button
                   type="button"
@@ -461,12 +533,12 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                   {isExtracting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>AI 正在看片整理動作清單...</span>
+                      <span>{bi('AI 正在看片整理動作清單...', 'Extracting movements via Gemini...')}</span>
                     </>
                   ) : (
                     <>
                       <Sparkles className="w-4 h-4" />
-                      <span>AI 自動擷取影片動作</span>
+                      <span>{bi('AI 自動擷取影片動作', 'Extract via Cloud Gemini')}</span>
                     </>
                   )}
                 </button>
@@ -490,7 +562,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <div className="font-bold text-sm">
-                3. 確認／微調跟練動作清單（{exercises.length} 項）
+                {bi(
+                  `3. 確認／微調跟練動作清單（${exercises.length} 項）`,
+                  `3. Review / Edit Exercises (${exercises.length})`
+                )}
               </div>
               <button
                 type="button"
@@ -498,13 +573,16 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                 className="px-2.5 py-1.5 rounded-lg btn-ghost text-xs inline-flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5 text-[var(--accent)]" />
-                <span>手動加動作</span>
+                <span>{bi('手動加動作', '+ Add Exercise')}</span>
               </button>
             </div>
 
             {exercises.length === 0 ? (
               <div className="elevated-panel p-5 text-center text-[var(--text-secondary)] text-xs">
-                尚未產生動作清單。請在上方貼入時間軸文字點擊「立即解析」，或按右上角「手動加動作」。
+                {bi(
+                  '尚未產生動作清單。請在上方貼入時間軸文字點擊「立即解析」，或按右上角「手動加動作」。',
+                  'No exercises added yet. Paste chapters above and click Parse, or click "+ Add Exercise".'
+                )}
               </div>
             ) : (
               <div className="space-y-2">
@@ -527,7 +605,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                           onChange={(e) =>
                             handlePatchExercise(item.id, { nameZh: e.target.value })
                           }
-                          placeholder="動作名稱（例：靠牆天使 / 仰臥臀橋）"
+                          placeholder={bi(
+                            '動作名稱（例：靠牆天使 / 仰臥臀橋）',
+                            'Exercise name (e.g. Wall Angels / Glute Bridge)'
+                          )}
                           className="flex-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs font-semibold"
                         />
                         <button
@@ -538,7 +619,7 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                             )
                           }
                           className="p-1.5 rounded-lg text-[var(--danger)] hover:bg-[var(--bg-surface)]"
-                          title="刪除此動作"
+                          title={bi('刪除此動作', 'Remove exercise')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -548,7 +629,10 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                         <div className="text-[11px] text-[var(--ok)] flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3 shrink-0" />
                           <span>
-                            已自動連結動作百科「{matchedEx.nameZh}」（跟練時可一鍵看圖解與常見錯誤）
+                            {bi(
+                              `已自動連結動作百科「${matchedEx.nameZh}」（跟練時可一鍵看圖解與常見錯誤）`,
+                              `Linked to Atlas exercise "${getExerciseTitle(matchedEx, lang)}" (1-tap form cues during follow-along)`
+                            )}
                           </span>
                         </div>
                       )}
@@ -556,7 +640,7 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 items-center">
                         <div>
                           <label className="text-[10px] text-[var(--text-muted)] block mb-0.5">
-                            器材階段
+                            {bi('器材階段', 'Equipment Stage')}
                           </label>
                           <select
                             value={item.equipment}
@@ -567,15 +651,15 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                             }
                             className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-1.5 text-[11px]"
                           >
-                            <option value="bodyweight">徒手 Bodyweight</option>
-                            <option value="dumbbell">啞鈴 Dumbbell</option>
-                            <option value="barbell">槓鈴 Barbell</option>
+                            <option value="bodyweight">{bi('徒手 Bodyweight', 'Bodyweight')}</option>
+                            <option value="dumbbell">{bi('啞鈴 Dumbbell', 'Dumbbell')}</option>
+                            <option value="barbell">{bi('槓鈴 Barbell', 'Barbell')}</option>
                           </select>
                         </div>
 
                         <div>
                           <label className="text-[10px] text-[var(--text-muted)] block mb-0.5">
-                            計量方式
+                            {bi('計量方式', 'Tracking')}
                           </label>
                           <select
                             value={item.trackingMode}
@@ -590,14 +674,14 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
                             }}
                             className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-1.5 text-[11px]"
                           >
-                            <option value="reps">次數 (下)</option>
-                            <option value="time">計時 (秒)</option>
+                            <option value="reps">{bi('次數 (下)', 'Reps')}</option>
+                            <option value="time">{bi('計時 (秒)', 'Timed (sec)')}</option>
                           </select>
                         </div>
 
                         <div>
                           <label className="text-[10px] text-[var(--text-muted)] block mb-0.5">
-                            組數
+                            {bi('組數', 'Sets')}
                           </label>
                           <NumericCellInput
                             mode="integer"
@@ -613,7 +697,9 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
 
                         <div>
                           <label className="text-[10px] text-[var(--text-muted)] block mb-0.5">
-                            {item.trackingMode === 'time' ? '目標秒數' : '目標次數'}
+                            {item.trackingMode === 'time'
+                              ? bi('目標秒數', 'Target Sec')
+                              : bi('目標次數', 'Target Reps')}
                           </label>
                           <NumericCellInput
                             mode="integer"
@@ -638,7 +724,7 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
 
                         <div>
                           <label className="text-[10px] text-[var(--text-muted)] block mb-0.5">
-                            影片時間 (分:秒)
+                            {bi('影片時間 (分:秒)', 'Timestamp (m:ss)')}
                           </label>
                           <input
                             type="text"
@@ -667,14 +753,14 @@ export const VideoImportModal: React.FC<VideoImportModalProps> = ({
             onClick={onClose}
             className="px-4 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
           >
-            取消
+            {bi('取消', 'Cancel')}
           </button>
           <button
             type="button"
             onClick={handleSaveWorkout}
             className="flex-1 py-2.5 rounded-xl btn-accent text-sm font-bold"
           >
-            儲存影片跟練課表
+            {bi('儲存影片跟練課表', 'Save Video Routine')}
           </button>
         </div>
       </div>

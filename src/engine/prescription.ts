@@ -1,5 +1,6 @@
 import { ALL_SUB_MUSCLE_IDS, SUB_MUSCLES } from '../data/muscles';
 import {
+  AppLanguage,
   EquipmentType,
   Exercise,
   ExperienceLevel,
@@ -14,6 +15,42 @@ import {
   VolumeLandmarks,
   WorkoutLog,
 } from '../types';
+
+export function getGoalLabel(goal: TrainingGoal, lang: AppLanguage): string {
+  if (lang === 'en') {
+    const en: Record<TrainingGoal, string> = {
+      hypertrophy: 'Hypertrophy',
+      strength: 'Max Strength',
+      powerbuilding: 'Powerbuilding',
+      cut: 'Fat Loss Cut',
+    };
+    return en[goal];
+  }
+  const zh: Record<TrainingGoal, string> = {
+    hypertrophy: '肌肥大',
+    strength: '最大肌力',
+    powerbuilding: '力量＋增肌',
+    cut: '減脂保肌',
+  };
+  return zh[goal];
+}
+
+export function getLevelLabel(level: ExperienceLevel, lang: AppLanguage): string {
+  if (lang === 'en') {
+    const en: Record<ExperienceLevel, string> = {
+      beginner: 'Beginner (<1 yr)',
+      intermediate: 'Intermediate (1–3 yrs)',
+      advanced: 'Advanced (3+ yrs)',
+    };
+    return en[level];
+  }
+  const zh: Record<ExperienceLevel, string> = {
+    beginner: '新手（1年內）',
+    intermediate: '中階（1–3年）',
+    advanced: '進階（3年以上）',
+  };
+  return zh[level];
+}
 
 export type VolumeStatus =
   | 'zero'
@@ -90,8 +127,10 @@ export function getPersonalizedLandmarks(
 export function calculateRoutineWeeklyVolume(
   routine: Routine,
   exercisesMap: Record<string, Exercise>,
-  profile: Pick<UserProfile, 'level' | 'goal'>
+  profile: Pick<UserProfile, 'level' | 'goal'>,
+  lang: AppLanguage = 'zh-TW'
 ): SubMuscleVolumeReport[] {
+  const isEn = lang === 'en';
   const direct = new Map<SubMuscleId, number>();
   const synergist = new Map<SubMuscleId, number>();
   for (const id of ALL_SUB_MUSCLE_IDS) {
@@ -125,24 +164,34 @@ export function calculateRoutineWeeklyVolume(
 
     if (effectiveSets === 0) {
       status = 'zero';
-      adviceZh = '目前課表尚未覆蓋此細部部位，建議至少安排 1 個相關動作達 MEV 門檻。';
+      adviceZh = isEn
+        ? 'Uncovered in this split — add at least 1 exercise to reach MEV.'
+        : '目前課表尚未覆蓋此細部部位，建議至少安排 1 個相關動作達 MEV 門檻。';
     } else if (effectiveSets < landmarks.mev) {
       status = 'below_mev';
-      adviceZh = `低於最低有效量（需 ≥${landmarks.mev} 組），可再補 ${(
-        landmarks.mev - effectiveSets
-      ).toFixed(1)} 有效組避免成為弱項。`;
+      adviceZh = isEn
+        ? `Below MEV (need ≥${landmarks.mev} sets); add ${(landmarks.mev - effectiveSets).toFixed(1)} effective sets.`
+        : `低於最低有效量（需 ≥${landmarks.mev} 組），可再補 ${(landmarks.mev - effectiveSets).toFixed(1)} 有效組避免成為弱項。`;
     } else if (effectiveSets < landmarks.mavMin) {
       status = 'mev_to_mav';
-      adviceZh = `已達維持與成長門檻（MEV），若想重點發展可微增至 ${landmarks.mavMin}–${landmarks.mavMax} 組。`;
+      adviceZh = isEn
+        ? `Meets maintenance/growth MEV threshold; push toward ${landmarks.mavMin}–${landmarks.mavMax} sets for priority growth.`
+        : `已達維持與成長門檻（MEV），若想重點發展可微增至 ${landmarks.mavMin}–${landmarks.mavMax} 組。`;
     } else if (effectiveSets <= landmarks.mavMax) {
       status = 'optimal_mav';
-      adviceZh = `位於科學最佳增肌區間（MAV ${landmarks.mavMin}–${landmarks.mavMax} 組），刺激與恢復極平衡！`;
+      adviceZh = isEn
+        ? `Right inside optimal hypertrophy range (MAV ${landmarks.mavMin}–${landmarks.mavMax} sets)!`
+        : `位於科學最佳增肌區間（MAV ${landmarks.mavMin}–${landmarks.mavMax} 組），刺激與恢復極平衡！`;
     } else if (effectiveSets <= landmarks.mrv) {
       status = 'approaching_mrv';
-      adviceZh = `偏高訓練量（接近上限 ${landmarks.mrv} 組），需注意睡眠營養與離心恢復，僅建議週期衝刺期採用。`;
+      adviceZh = isEn
+        ? `High volume approaching MRV (${landmarks.mrv} sets); monitor sleep & joint recovery closely.`
+        : `偏高訓練量（接近上限 ${landmarks.mrv} 組），需注意睡眠營養與離心恢復，僅建議週期衝刺期採用。`;
     } else {
       status = 'above_mrv';
-      adviceZh = `超過預估恢復上限（MRV ${landmarks.mrv} 組）！建議刪減 2–3 組或調整為隔週輪換以防過勞。`;
+      adviceZh = isEn
+        ? `Exceeds estimated recovery cap (MRV ${landmarks.mrv} sets)! Trim 2–3 sets or alternate bi-weekly.`
+        : `超過預估恢復上限（MRV ${landmarks.mrv} 組）！建議刪減 2–3 組或調整為隔週輪換以防過勞。`;
     }
 
     return {
@@ -157,14 +206,18 @@ export function calculateRoutineWeeklyVolume(
   });
 }
 
+export const analyzeRoutineVolume = calculateRoutineWeeklyVolume;
+
 /**
  * Recommends optimal sets, rep range, RIR, rest seconds, and tempo for a specific exercise & user profile.
  */
 export function getRecommendedPrescription(
   exercise: Exercise,
-  profile: Pick<UserProfile, 'goal' | 'level' | 'defaultCompoundRestSec' | 'defaultIsolationRestSec'>
+  profile: Pick<UserProfile, 'goal' | 'level' | 'defaultCompoundRestSec' | 'defaultIsolationRestSec'>,
+  lang: AppLanguage = 'zh-TW'
 ): ExercisePrescription {
   const { goal, level } = profile;
+  const isEn = lang === 'en';
 
   const baseSets = (() => {
     if (level === 'beginner') return exercise.isCompound ? [2, 3] : [2, 3];
@@ -182,7 +235,9 @@ export function getRecommendedPrescription(
       rirMax: 3,
       restSec: Math.max(180, profile.defaultCompoundRestSec),
       tempo: '2-1-X-0',
-      rationaleZh: '最大肌力導向複合大項：低次數高機械張力搭配長休息，確保神經系統充沛不變形。',
+      rationaleZh: isEn
+        ? 'Strength compound bias: low reps with heavy mechanical tension and full rest keep bar speed crisp.'
+        : '最大肌力導向複合大項：低次數高機械張力搭配長休息，確保神經系統充沛不變形。',
     };
   }
 
@@ -196,7 +251,9 @@ export function getRecommendedPrescription(
       rirMax: 2,
       restSec: Math.max(150, profile.defaultCompoundRestSec),
       tempo: '2-1-1-0',
-      rationaleZh: '力量增肌混合區間：兼顧神經力量突破與肌纖維粗度累積。',
+      rationaleZh: isEn
+        ? 'Powerbuilding zone: balances top-end neural strength gains with myofibrillar hypertrophy.'
+        : '力量增肌混合區間：兼顧神經力量突破與肌纖維粗度累積。',
     };
   }
 
@@ -212,7 +269,9 @@ export function getRecommendedPrescription(
         ? Math.min(150, profile.defaultCompoundRestSec)
         : Math.min(75, profile.defaultIsolationRestSec),
       tempo: '2-1-1-0',
-      rationaleZh: '減脂保肌模式：精簡總組數避免恢復崩潰，同時保持足夠高負荷守住瘦體重。',
+      rationaleZh: isEn
+        ? 'Fat-loss retention mode: trimmed total sets preserve recovery while holding heavy tension to keep lean mass.'
+        : '減脂保肌模式：精簡總組數避免恢復崩潰，同時保持足夠高負荷守住瘦體重。',
     };
   }
 
@@ -226,7 +285,9 @@ export function getRecommendedPrescription(
       rirMax: 2,
       restSec: profile.defaultCompoundRestSec,
       tempo: '3-1-1-0',
-      rationaleZh: '肌肥大複合黃金區間：多關節高負重搭配 1–2 次保留次數，獲得最佳刺激疲勞比。',
+      rationaleZh: isEn
+        ? 'Hypertrophy compound sweet spot: multi-joint loading at 1–2 RIR maximizes stimulus-to-fatigue ratio.'
+        : '肌肥大複合黃金區間：多關節高負重搭配 1–2 次保留次數，獲得最佳刺激疲勞比。',
     };
   }
 
@@ -246,7 +307,11 @@ export function getRecommendedPrescription(
     rirMax: 1,
     restSec: profile.defaultIsolationRestSec,
     tempo: '2-1-1-1',
-    rationaleZh: isSmallEndurance
+    rationaleZh: isEn
+      ? isSmallEndurance
+        ? 'High-endurance small muscle isolation: higher reps with controlled pauses drive safe metabolic pump.'
+        : 'Single-joint hypertrophy isolation: low joint stress allows training right down to 0–1 RIR.'
+      : isSmallEndurance
       ? '耐疲勞小肌群孤立：較高次數結合頂峰或底端停頓，安全創造高度代謝壓力與泵感。'
       : '單關節孤立肌肥大：關節負荷低，可安心推進到接近完全力竭（RIR 0–1）。',
   };
@@ -260,13 +325,17 @@ export function suggestNextTarget(
   lastLogged: LoggedExercise | undefined,
   targetRepMin: number,
   targetRepMax: number,
-  unit: 'kg' | 'lb'
+  unit: 'kg' | 'lb',
+  lang: AppLanguage = 'zh-TW'
 ): DoubleProgressionAdvice {
+  const isEn = lang === 'en';
   if (!lastLogged) {
     return {
       action: 'baseline',
-      headlineZh: '首次記錄基準日',
-      detailZh: `選取能以標準動作完成 ${targetRepMin}–${targetRepMax} 下（保留 1–2 下餘力）的重量作為基準起點。`,
+      headlineZh: isEn ? 'First Baseline Session' : '首次記錄基準日',
+      detailZh: isEn
+        ? `Pick a weight you can lift cleanly for ${targetRepMin}–${targetRepMax} reps at 1–2 RIR to establish your baseline.`
+        : `選取能以標準動作完成 ${targetRepMin}–${targetRepMax} 下（保留 1–2 下餘力）的重量作為基準起點。`,
     };
   }
 
@@ -277,8 +346,10 @@ export function suggestNextTarget(
   if (workingSets.length === 0) {
     return {
       action: 'baseline',
-      headlineZh: '建立正式組基準',
-      detailZh: `目標完成 ${targetRepMin}–${targetRepMax} 下標準次數。`,
+      headlineZh: isEn ? 'Build Working-Set Baseline' : '建立正式組基準',
+      detailZh: isEn
+        ? `Aim for ${targetRepMin}–${targetRepMax} strict reps across your working sets.`
+        : `目標完成 ${targetRepMin}–${targetRepMax} 下標準次數。`,
     };
   }
 
@@ -298,8 +369,12 @@ export function suggestNextTarget(
     const nextKg = Math.round((topWeightKg + stepKg) * 4) / 4;
     return {
       action: 'increase_weight',
-      headlineZh: `建議加重至 ${formatW(nextKg)}！`,
-      detailZh: `上次全部 ${workingSets.length} 組皆已達標 ≥${targetRepMax} 下，今天可上調重量並從 ${targetRepMin} 下重新累積。`,
+      headlineZh: isEn
+        ? `Increase load to ${formatW(nextKg)}!`
+        : `建議加重至 ${formatW(nextKg)}！`,
+      detailZh: isEn
+        ? `You hit ≥${targetRepMax} reps across all ${workingSets.length} sets last session — bump load and rebuild from ${targetRepMin} reps.`
+        : `上次全部 ${workingSets.length} 組皆已達標 ≥${targetRepMax} 下，今天可上調重量並從 ${targetRepMin} 下重新累積。`,
       suggestedWeightKg: nextKg,
     };
   }
@@ -307,16 +382,24 @@ export function suggestNextTarget(
   if (avgReps >= targetRepMin) {
     return {
       action: 'increase_reps',
-      headlineZh: `維持 ${formatW(topWeightKg)} · 嘗試多做 +1 下`,
-      detailZh: `上次平均 ${avgReps.toFixed(1)} 下，先在同重量把每組次數推向 ${targetRepMax} 下再升重。`,
+      headlineZh: isEn
+        ? `Hold ${formatW(topWeightKg)} · Aim for +1 rep`
+        : `維持 ${formatW(topWeightKg)} · 嘗試多做 +1 下`,
+      detailZh: isEn
+        ? `Last avg was ${avgReps.toFixed(1)} reps — build every set cleanly toward ${targetRepMax} reps before adding load.`
+        : `上次平均 ${avgReps.toFixed(1)} 下，先在同重量把每組次數推向 ${targetRepMax} 下再升重。`,
       suggestedWeightKg: topWeightKg,
     };
   }
 
   return {
     action: 'hold_and_refine',
-    headlineZh: `保持 ${formatW(topWeightKg)} · 專注動作標準`,
-    detailZh: `上次略低於目標下限 ${targetRepMin} 下，今日先穩固行程與離心控制，若偏重可微降 5%。`,
+    headlineZh: isEn
+      ? `Hold ${formatW(topWeightKg)} · Refine Technique`
+      : `保持 ${formatW(topWeightKg)} · 專注動作標準`,
+    detailZh: isEn
+      ? `Slightly below the ${targetRepMin}-rep floor last time — own clean ROM & tempo today or trim 5% load.`
+      : `上次略低於目標下限 ${targetRepMin} 下，今日先穩固行程與離心控制，若偏重可微降 5%。`,
     suggestedWeightKg: topWeightKg,
   };
 }
@@ -433,6 +516,7 @@ export interface SmartRoutineInput {
   daysPerWeek: number;
   availableEquipment: EquipmentType[];
   priorityGroups?: MuscleGroupId[];
+  lang?: AppLanguage;
 }
 
 /**
@@ -441,8 +525,11 @@ export interface SmartRoutineInput {
  */
 export function generateSmartRoutine(
   input: SmartRoutineInput,
-  allExercises: Exercise[]
+  allExercises: Exercise[],
+  lang?: AppLanguage
 ): Routine {
+  const resolvedLang = lang ?? input.lang ?? 'zh-TW';
+  const isEn = resolvedLang === 'en';
   const { goal, level, daysPerWeek, availableEquipment, priorityGroups = [] } = input;
   const eqSet = new Set(availableEquipment);
   const byId = Object.fromEntries(allExercises.map((e) => [e.id, e]));
@@ -472,12 +559,16 @@ export function generateSmartRoutine(
     const ex = pickAvailable(preferredIds);
     if (!ex) return null;
 
-    const rx = getRecommendedPrescription(ex, {
-      goal,
-      level,
-      defaultCompoundRestSec: 150,
-      defaultIsolationRestSec: 75,
-    });
+    const rx = getRecommendedPrescription(
+      ex,
+      {
+        goal,
+        level,
+        defaultCompoundRestSec: 150,
+        defaultIsolationRestSec: 75,
+      },
+      resolvedLang
+    );
 
     const isPriority = priorityGroups.includes(ex.groupId);
     const sets = Math.min(
@@ -620,54 +711,88 @@ export function generateSmartRoutine(
 
   let days: RoutineDay[] = [];
   if (daysPerWeek <= 2) {
-    days = [
-      buildDay(1, 'Day 1 · 全身訓練 A（蹲＋推＋划船＋核心）', '全身大肌群均勻刺激', fullBodyA),
-      buildDay(2, 'Day 2 · 全身訓練 B（髖鉸鏈＋肩推＋下拉＋手臂）', '後鏈與上肢全面平衡', fullBodyB),
-    ];
+    days = isEn
+      ? [
+          buildDay(1, 'Day 1 · Full Body A (Squat + Bench + Row + Core)', 'Balanced full-body tension', fullBodyA),
+          buildDay(2, 'Day 2 · Full Body B (Hinge + OHP + Pulldown + Arms)', 'Posterior chain & upper balance', fullBodyB),
+        ]
+      : [
+          buildDay(1, 'Day 1 · 全身訓練 A（蹲＋推＋划船＋核心）', '全身大肌群均勻刺激', fullBodyA),
+          buildDay(2, 'Day 2 · 全身訓練 B（髖鉸鏈＋肩推＋下拉＋手臂）', '後鏈與上肢全面平衡', fullBodyB),
+        ];
   } else if (daysPerWeek === 3) {
-    days = [
-      buildDay(1, 'Day 1 · 全身 A（蹲＋平推＋划船）', '下肢前鏈＋上肢水平推拉', fullBodyA),
-      buildDay(2, 'Day 2 · 全身 B（硬舉系＋肩推＋下拉）', '後鏈髖伸＋上肢垂直推拉', fullBodyB),
-      buildDay(3, 'Day 3 · 全身 C（單腿＋上胸＋小腿核心）', '單邊平衡＋細部肌群補強', fullBodyC),
-    ];
+    days = isEn
+      ? [
+          buildDay(1, 'Day 1 · Full Body A (Squat + Flat Push + Row)', 'Anterior legs + horizontal push/pull', fullBodyA),
+          buildDay(2, 'Day 2 · Full Body B (Hinge + OHP + Pulldown)', 'Posterior hinge + vertical push/pull', fullBodyB),
+          buildDay(3, 'Day 3 · Full Body C (Unilateral + Incline + Calves)', 'Single-leg stability + weak-point work', fullBodyC),
+        ]
+      : [
+          buildDay(1, 'Day 1 · 全身 A（蹲＋平推＋划船）', '下肢前鏈＋上肢水平推拉', fullBodyA),
+          buildDay(2, 'Day 2 · 全身 B（硬舉系＋肩推＋下拉）', '後鏈髖伸＋上肢垂直推拉', fullBodyB),
+          buildDay(3, 'Day 3 · 全身 C（單腿＋上胸＋小腿核心）', '單邊平衡＋細部肌群補強', fullBodyC),
+        ];
   } else if (daysPerWeek === 4) {
-    days = [
-      buildDay(1, 'Day 1 · Upper A（上肢水平主力）', '胸背主力＋中束＋手臂', upperPoolsA),
-      buildDay(2, 'Day 2 · Lower A（股四深蹲主力）', '深蹲＋腿後勾＋小腿與核心', legsPoolsA),
-      buildDay(3, 'Day 3 · Upper B（上斜垂直與上背）', '上胸＋肩＋後束＋長頭伸展', upperPoolsB),
-      buildDay(4, 'Day 4 · Lower B（後鏈與臀部主力）', 'RDL＋單腿＋臀推＋比目魚', legsPoolsB),
-    ];
+    days = isEn
+      ? [
+          buildDay(1, 'Day 1 · Upper A (Horizontal Strength)', 'Primary chest & back + delts + arms', upperPoolsA),
+          buildDay(2, 'Day 2 · Lower A (Squat & Quads)', 'Squat + leg curl + calves & core', legsPoolsA),
+          buildDay(3, 'Day 3 · Upper B (Incline & Vertical)', 'Upper chest + rear/side delts + long-head arms', upperPoolsB),
+          buildDay(4, 'Day 4 · Lower B (Posterior Chain & Glutes)', 'RDL + split squat + hip thrust + soleus', legsPoolsB),
+        ]
+      : [
+          buildDay(1, 'Day 1 · Upper A（上肢水平主力）', '胸背主力＋中束＋手臂', upperPoolsA),
+          buildDay(2, 'Day 2 · Lower A（股四深蹲主力）', '深蹲＋腿後勾＋小腿與核心', legsPoolsA),
+          buildDay(3, 'Day 3 · Upper B（上斜垂直與上背）', '上胸＋肩＋後束＋長頭伸展', upperPoolsB),
+          buildDay(4, 'Day 4 · Lower B（後鏈與臀部主力）', 'RDL＋單腿＋臀推＋比目魚', legsPoolsB),
+        ];
   } else if (daysPerWeek === 5) {
-    days = [
-      buildDay(1, 'Day 1 · Upper（上肢綜合主軸）', '全上肢大重量平衡刺激', upperPoolsA),
-      buildDay(2, 'Day 2 · Lower（下肢綜合主軸）', '深蹲＋RDL＋腿部與核心', legsPoolsA),
-      buildDay(3, 'Day 3 · Push（胸肩三頭專項）', '全胸角度＋側平舉＋三頭', pushPoolsA),
-      buildDay(4, 'Day 4 · Pull（背闊厚背與二頭）', '垂直與水平背＋後束＋二頭', pullPoolsA),
-      buildDay(5, 'Day 5 · Legs（單腿臀大與精雕）', '哈克/臀推＋單腿＋內外展＋小腿', legsPoolsB),
-    ];
+    days = isEn
+      ? [
+          buildDay(1, 'Day 1 · Upper (Compound Strength)', 'Balanced upper compound stimulation', upperPoolsA),
+          buildDay(2, 'Day 2 · Lower (Compound Base)', 'Squat + RDL + legs & core', legsPoolsA),
+          buildDay(3, 'Day 3 · Push (Chest, Delts & Triceps)', 'Full chest angles + laterals + triceps', pushPoolsA),
+          buildDay(4, 'Day 4 · Pull (Lats, Mid Back & Biceps)', 'Vertical & horizontal pull + rear delts + curls', pullPoolsA),
+          buildDay(5, 'Day 5 · Legs (Glutes, Hack Squat & Calves)', 'Hack squat + hip thrust + unilateral + calves', legsPoolsB),
+        ]
+      : [
+          buildDay(1, 'Day 1 · Upper（上肢綜合主軸）', '全上肢大重量平衡刺激', upperPoolsA),
+          buildDay(2, 'Day 2 · Lower（下肢綜合主軸）', '深蹲＋RDL＋腿部與核心', legsPoolsA),
+          buildDay(3, 'Day 3 · Push（胸肩三頭專項）', '全胸角度＋側平舉＋三頭', pushPoolsA),
+          buildDay(4, 'Day 4 · Pull（背闊厚背與二頭）', '垂直與水平背＋後束＋二頭', pullPoolsA),
+          buildDay(5, 'Day 5 · Legs（單腿臀大與精雕）', '哈克/臀推＋單腿＋內外展＋小腿', legsPoolsB),
+        ];
   } else {
-    days = [
-      buildDay(1, 'Day 1 · Push A（平胸＋肩推＋三頭）', '胸部推力與三頭長頭', pushPoolsA),
-      buildDay(2, 'Day 2 · Pull A（引體＋中背＋二頭）', '背部寬厚度＋二頭長頭', pullPoolsA),
-      buildDay(3, 'Day 3 · Legs A（深蹲＋股四＋小腿）', '股四主導＋膕繩＋腹直肌', legsPoolsA),
-      buildDay(4, 'Day 4 · Push B（上胸＋下胸＋中束）', '鎖骨上胸與肩寬強化', pushPoolsB),
-      buildDay(5, 'Day 5 · Pull B（划船＋臉拉＋短頭）', '中背厚實＋肩袖＋二頭短頭', pullPoolsB),
-      buildDay(6, 'Day 6 · Legs B（RDL＋臀推＋單腿）', '後鏈膕繩臀部與側腹', legsPoolsB),
-    ];
+    days = isEn
+      ? [
+          buildDay(1, 'Day 1 · Push A (Flat Bench, Delts & Triceps)', 'Horizontal push + long-head triceps', pushPoolsA),
+          buildDay(2, 'Day 2 · Pull A (Pull-Ups, Mid Back & Biceps)', 'Back width & thickness + biceps peak', pullPoolsA),
+          buildDay(3, 'Day 3 · Legs A (Squats, Quads & Calves)', 'Quad dominant + hamstrings + abs', legsPoolsA),
+          buildDay(4, 'Day 4 · Push B (Incline, Lower Chest & Delts)', 'Upper chest + shoulder width', pushPoolsB),
+          buildDay(5, 'Day 5 · Pull B (Rows, Face Pull & Short Head)', 'Mid-back thickness + cuff + curls', pullPoolsB),
+          buildDay(6, 'Day 6 · Legs B (RDL, Hip Thrust & Single-Leg)', 'Posterior hamstrings, glutes & obliques', legsPoolsB),
+        ]
+      : [
+          buildDay(1, 'Day 1 · Push A（平胸＋肩推＋三頭）', '胸部推力與三頭長頭', pushPoolsA),
+          buildDay(2, 'Day 2 · Pull A（引體＋中背＋二頭）', '背部寬厚度＋二頭長頭', pullPoolsA),
+          buildDay(3, 'Day 3 · Legs A（深蹲＋股四＋小腿）', '股四主導＋膕繩＋腹直肌', legsPoolsA),
+          buildDay(4, 'Day 4 · Push B（上胸＋下胸＋中束）', '鎖骨上胸與肩寬強化', pushPoolsB),
+          buildDay(5, 'Day 5 · Pull B（划船＋臉拉＋短頭）', '中背厚實＋肩袖＋二頭短頭', pullPoolsB),
+          buildDay(6, 'Day 6 · Legs B（RDL＋臀推＋單腿）', '後鏈膕繩臀部與側腹', legsPoolsB),
+        ];
   }
-
-  const goalLabel: Record<TrainingGoal, string> = {
-    hypertrophy: '肌肥大',
-    strength: '最大肌力',
-    powerbuilding: '力量增肌',
-    cut: '減脂保肌',
-  };
 
   const ts = Date.now();
   return {
     id: `routine_${ts}`,
-    name: input.name?.trim() || `專屬 ${days.length} 日${goalLabel[goal]}科學課表`,
-    descriptionZh: `依個人器材、${level === 'beginner' ? '新手' : level === 'intermediate' ? '中階' : '進階'}訓練年資與 ${goalLabel[goal]} 目標自動配置之科學分化課表。`,
+    name:
+      input.name?.trim() ||
+      (isEn
+        ? `Custom ${days.length}-Day ${getGoalLabel(goal, 'en')} Split`
+        : `專屬 ${days.length} 日${getGoalLabel(goal, 'zh-TW')}科學課表`),
+    descriptionZh: isEn
+      ? `Science-based split auto-configured for your equipment, ${getLevelLabel(level, 'en')} level, and ${getGoalLabel(goal, 'en')} goal.`
+      : `依個人器材、${level === 'beginner' ? '新手' : level === 'intermediate' ? '中階' : '進階'}訓練年資與 ${getGoalLabel(goal, 'zh-TW')} 目標自動配置之科學分化課表。`,
     goal,
     daysPerWeek: days.length,
     days,

@@ -15,17 +15,25 @@ import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
 import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
 import { MuscleMapSvg } from '../components/MuscleMapSvg';
 import {
+  getEquipmentLabel,
+  getResistanceLabel,
   EQUIPMENT_LABELS,
   RESISTANCE_LABELS,
 } from '../data/exercises';
 import {
+  getMuscleGroupName,
+  getSubMuscleName,
   getSubMusclesByGroup,
-  MUSCLE_GROUPS,
   MUSCLE_GROUP_ORDER,
   SUB_MUSCLES,
 } from '../data/muscles';
 import { db } from '../db/database';
 import { getRecommendedPrescription } from '../engine/prescription';
+import {
+  getExerciseSubtitle,
+  getExerciseTitle,
+  useLanguage,
+} from '../i18n';
 import {
   EquipmentType,
   Exercise,
@@ -49,6 +57,8 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   overridesMap,
   profile,
 }) => {
+  const { lang, isEn, bi } = useLanguage();
+
   const [query, setQuery] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<MuscleGroupId | 'all'>('all');
   const [selectedSub, setSelectedSub] = useState<SubMuscleId | null>(null);
@@ -61,6 +71,14 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
 
   const [activeExercise, setActiveExercise] = useState<Exercise | null>(null);
   const [customModalEx, setCustomModalEx] = useState<Exercise | 'new' | null>(null);
+
+  const formatCompactSubMuscle = (id: SubMuscleId) => {
+    const full = getSubMuscleName(id, lang);
+    if (!isEn) return full.split('（')[0];
+    return id === 'calves_gastroc' || id === 'calves_soleus'
+      ? full
+      : full.split(' (')[0];
+  };
 
   const subMuscleChips = useMemo(() => {
     if (selectedGroup === 'all') return [];
@@ -136,10 +154,13 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            動作百科與解剖指南
+            {bi('動作百科與解剖指南', 'Exercise Atlas & Anatomy Guide')}
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            收錄 {allExercises.length} 個王牌動作 · 覆蓋 27 個解剖細部部位、正確示範與常見錯誤修正
+            {bi(
+              `收錄 ${allExercises.length} 個王牌動作 · 覆蓋 27 個解剖細部部位、正確示範與常見錯誤修正`,
+              `${allExercises.length} curated exercises · Covering 27 sub-muscles, proper form & common mistake fixes`
+            )}
           </p>
         </div>
         <button
@@ -148,7 +169,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
           className="px-3.5 py-2 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4" />
-          <span>新增自訂動作</span>
+          <span>{bi('新增自訂動作', 'Custom Exercise')}</span>
         </button>
       </div>
 
@@ -157,11 +178,21 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
         <button
           type="button"
           onClick={() => setShowMap((s) => !s)}
-          className="w-full flex items-center justify-between text-sm font-semibold"
+          className="w-full flex items-center justify-between gap-2 text-sm font-semibold text-left"
         >
-          <span>互動解剖肌群篩選圖（點擊肌群立即篩選）</span>
-          <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)]">
-            {selectedSub ? `已選：${SUB_MUSCLES[selectedSub].nameZh}` : '展開 / 收合'}
+          <span>
+            {bi(
+              '互動解剖肌群篩選圖（點擊肌群立即篩選）',
+              'Interactive Anatomy Filter (Tap a muscle to filter)'
+            )}
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] shrink-0">
+            {selectedSub
+              ? bi(
+                  `已選：${getSubMuscleName(selectedSub, lang)}`,
+                  `Selected: ${formatCompactSubMuscle(selectedSub)}`
+                )
+              : bi('展開 / 收合', 'Expand / Collapse')}
             {showMap ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </span>
         </button>
@@ -187,13 +218,17 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="中英文搜尋：如 臥推 / Bench / RDL / 上胸 / 側平舉..."
+              placeholder={bi(
+                '中英文搜尋：如 臥推 / Bench / RDL / 上胸 / 側平舉...',
+                'Search EN/ZH: Bench / Squat / RDL / Upper Chest / Lateral Raise...'
+              )}
               className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] pl-9 pr-8 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
+                aria-label={bi('清除搜尋', 'Clear search')}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="w-4 h-4" />
@@ -211,7 +246,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             }`}
           >
             <Heart className={`w-4 h-4 ${onlyFavorites ? 'fill-current' : ''}`} />
-            <span>僅看收藏</span>
+            <span>{bi('僅看收藏', 'Favorites Only')}</span>
           </button>
         </div>
 
@@ -229,7 +264,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 : 'btn-ghost'
             }`}
           >
-            全部 ({allExercises.length})
+            {bi(`全部 (${allExercises.length})`, `All (${allExercises.length})`)}
           </button>
           {MUSCLE_GROUP_ORDER.map((gid) => (
             <button
@@ -245,7 +280,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   : 'btn-ghost'
               }`}
             >
-              {MUSCLE_GROUPS[gid].nameZh}
+              {getMuscleGroupName(gid, lang)}
             </button>
           ))}
         </div>
@@ -264,7 +299,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
                 }`}
               >
-                {sm.nameZh}
+                {getSubMuscleName(sm.id, lang)}
               </button>
             ))}
           </div>
@@ -277,10 +312,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             onChange={(e) => setSelectedEquipment(e.target.value as EquipmentType | 'all')}
             className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
           >
-            <option value="all">所有器材</option>
-            {Object.entries(EQUIPMENT_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
+            <option value="all">{bi('所有器材', 'All Equipment')}</option>
+            {(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => (
+              <option key={eq} value={eq}>
+                {getEquipmentLabel(eq, lang)}
               </option>
             ))}
           </select>
@@ -292,10 +327,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             }
             className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
           >
-            <option value="all">所有阻力曲線</option>
-            {Object.entries(RESISTANCE_LABELS).map(([k, v]) => (
-              <option key={k} value={k}>
-                {v}
+            <option value="all">{bi('所有阻力曲線', 'All Resistance Profiles')}</option>
+            {(Object.keys(RESISTANCE_LABELS) as ResistanceProfile[]).map((rp) => (
+              <option key={rp} value={rp}>
+                {getResistanceLabel(rp, lang)}
               </option>
             ))}
           </select>
@@ -310,7 +345,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             }`}
           >
             <Eye className="w-3.5 h-3.5" />
-            <span>預覽圖</span>
+            <span>{bi('預覽圖', 'Previews')}</span>
           </button>
 
           {showThumbnails && (
@@ -322,10 +357,13 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   ? 'bg-[var(--info-soft)] border-[var(--info)]/50 text-[var(--info)]'
                   : 'btn-ghost'
               }`}
-              title="自動在起點與終點之間輪播動作姿勢"
+              title={bi(
+                '自動在起點與終點之間輪播動作姿勢',
+                'Auto-cycle between start and end positions'
+              )}
             >
               <Play className={`w-3.5 h-3.5 ${autoAnimate ? 'fill-current' : ''}`} />
-              <span>動態輪播</span>
+              <span>{bi('動態輪播', 'Auto-Animate')}</span>
             </button>
           )}
 
@@ -347,7 +385,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
               }}
               className="text-xs text-[var(--accent)] hover:underline px-1.5"
             >
-              重設篩選 ({filtered.length} 筆)
+              {bi(`重設篩選 (${filtered.length} 筆)`, `Reset (${filtered.length})`)}
             </button>
           )}
         </div>
@@ -356,14 +394,21 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
       {/* Results Grid */}
       {filtered.length === 0 ? (
         <div className="surface-card p-8 text-center text-sm text-[var(--text-secondary)]">
-          找不到符合條件的動作，試著清除部分篩選條件或右上角新增自訂動作。
+          {bi(
+            '找不到符合條件的動作，試著清除部分篩選條件或右上角新增自訂動作。',
+            'No matching exercises found. Try clearing some filters or adding a custom exercise above.'
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {filtered.map((ex) => {
             const ov = overridesMap[ex.id];
-            const rx = getRecommendedPrescription(ex, profile);
+            const rx = getRecommendedPrescription(ex, profile, lang);
             const isSubPrimary = selectedSub ? ex.primaryMuscles.includes(selectedSub) : true;
+            const subtitle = getExerciseSubtitle(ex, lang);
+            const eqLabel = getEquipmentLabel(ex.equipment, lang);
+            const compactEq = isEn ? eqLabel : eqLabel.split(' ')[0];
+
             return (
               <div
                 key={ex.id}
@@ -390,11 +435,13 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-[var(--text-primary)] leading-snug">
-                        {ex.nameZh}
+                        {getExerciseTitle(ex, lang)}
                       </div>
-                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                        {ex.nameEn}
-                      </div>
+                      {subtitle && (
+                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {subtitle}
+                        </div>
+                      )}
                     </div>
                     {ov?.isFavorite && (
                       <Heart className="w-4 h-4 text-[var(--danger)] fill-current shrink-0" />
@@ -407,20 +454,20 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                         key={m}
                         className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-semibold"
                       >
-                        {SUB_MUSCLES[m].nameZh.split('（')[0]}
+                        {formatCompactSubMuscle(m)}
                       </span>
                     ))}
                     {!isSubPrimary && selectedSub && (
                       <span className="px-2 py-0.5 rounded bg-[var(--info-soft)] text-[var(--info)] text-[10px]">
-                        協同訓練
+                        {bi('協同訓練', 'Synergist')}
                       </span>
                     )}
                     <span className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[10px]">
-                      {EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}
+                      {compactEq}
                     </span>
                     {ex.isCustom && (
                       <span className="px-2 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px]">
-                        自訂
+                        {bi('自訂', 'Custom')}
                       </span>
                     )}
                   </div>
@@ -430,14 +477,19 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   <span className="inline-flex items-center gap-1">
                     <Sparkles className="w-3 h-3 text-[var(--accent)] shrink-0" />
                     <span>
-                      建議{' '}
+                      {bi('建議 ', 'Rec: ')}
                       <strong className="font-mono-num text-[var(--text-primary)]">
-                        {rx.setsMin}-{rx.setsMax}組 × {rx.repMin}-{rx.repMax}下
+                        {isEn
+                          ? `${rx.setsMin}-${rx.setsMax} sets × ${rx.repMin}-${rx.repMax} reps`
+                          : `${rx.setsMin}-${rx.setsMax}組 × ${rx.repMin}-${rx.repMax}下`}
                       </strong>
                     </span>
                   </span>
                   <span className="text-[var(--danger)] font-medium shrink-0">
-                    {ex.commonErrors.length} 個常見錯誤
+                    {bi(
+                      `${ex.commonErrors.length} 個常見錯誤`,
+                      `${ex.commonErrors.length} ${ex.commonErrors.length === 1 ? 'pitfall' : 'pitfalls'}`
+                    )}
                   </span>
                 </div>
               </div>

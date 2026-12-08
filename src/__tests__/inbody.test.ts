@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeInBodyHistory,
   generateInBodyCsvTemplate,
+  isGeminiLocationUnsupportedError,
   mergeParsedInBody,
+  normalizeOcrText,
   parseInBodyCsv,
+  parseInBodyMultiPageTexts,
   parseInBodyRawText,
 } from '../engine/inbody';
 import { BodyStatEntry } from '../types';
@@ -71,6 +74,16 @@ describe('24/7 Fitness InBody Parser & Analyzer', () => {
     expect(parsed.inbodyScore).toBe(86);
     expect(parsed.visceralFatLevel).toBe(6);
     expect(parsed.bmrKcal).toBe(1795);
+
+    const howbodyEn = parseInBodyRawText(
+      '2026-12-08\nBody Score 85\nWeight 74.2 kg\nSkeletal Muscle Mass 34.8 kg\nBody Fat 16.2%\nBody Fat 12.0 kg'
+    );
+    expect(howbodyEn.date).toBe('2026-12-08');
+    expect(howbodyEn.inbodyScore).toBe(85);
+    expect(howbodyEn.weightKg).toBe(74.2);
+    expect(howbodyEn.skeletalMuscleMassKg).toBe(34.8);
+    expect(howbodyEn.bodyFatPct).toBe(16.2);
+    expect(howbodyEn.bodyFatMassKg).toBe(12.0);
   });
 
   it('parses generated InBody CSV template rows cleanly', () => {
@@ -174,4 +187,62 @@ describe('24/7 Fitness InBody Parser & Analyzer', () => {
     expect(merged.armCm).toBe(36.8);
     expect(merged.thighCm).toBe(56.4);
   });
+
+  it('normalizes OCR artifacts (CJK spacing, full-width digits, decimal comma, kq typo) before parsing', () => {
+    const noisyOcr = `
+      ２０２６．１２．０８
+      身 體 得 分 ８６ 分
+      體 重 ７４ . 2 kq
+      骨 骼 肌 34 , 9 kg
+      體 脂 率 16,4 %
+      內 臟 脂 肪 5
+      左 上 肢 3 . 35 kg  右 上 肢 3 . 40 kg
+    `;
+    expect(normalizeOcrText('體 脂 率 16,4 %')).toBe('體脂率 16.4 %');
+    const parsed = parseInBodyRawText(noisyOcr);
+    expect(parsed.date).toBe('2026-12-08');
+    expect(parsed.inbodyScore).toBe(86);
+    expect(parsed.weightKg).toBe(74.2);
+    expect(parsed.skeletalMuscleMassKg).toBe(34.9);
+    expect(parsed.bodyFatPct).toBe(16.4);
+    expect(parsed.visceralFatLevel).toBe(5);
+    expect(parsed.segLeanLeftArmKg).toBe(3.35);
+    expect(parsed.segLeanRightArmKg).toBe(3.4);
+  });
+
+  it('merges 3 separate noisy OCR pages cleanly without overwriting earlier page fields', () => {
+    const merged = parseInBodyMultiPageTexts([
+      '2026.12.08\n身 體 得 分 87\n體 重 75.0 kg\n骨 骼 肌 35.4 kg',
+      '體 脂 量 11.5 kg\n體 脂 率 15.3 %\n內 臟 脂 肪 等 級 4\n基 礎 代 謝 1760 kcal',
+      '胸 圍 103 cm\n腰 圍 76.5 cm\n臂 圍 37.2 cm\n腿 圍 57 cm',
+    ]);
+    expect(merged.date).toBe('2026-12-08');
+    expect(merged.inbodyScore).toBe(87);
+    expect(merged.weightKg).toBe(75.0);
+    expect(merged.skeletalMuscleMassKg).toBe(35.4);
+    expect(merged.bodyFatMassKg).toBe(11.5);
+    expect(merged.bodyFatPct).toBe(15.3);
+    expect(merged.visceralFatLevel).toBe(4);
+    expect(merged.bmrKcal).toBe(1760);
+    expect(merged.chestCm).toBe(103);
+    expect(merged.waistCm).toBe(76.5);
+    expect(merged.armCm).toBe(37.2);
+    expect(merged.thighCm).toBe(57);
+  });
+
+  it('detects Gemini Developer API regional restriction error (HK FAILED_PRECONDITION)', () => {
+    expect(
+      isGeminiLocationUnsupportedError(
+        400,
+        '{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}'
+      )
+    ).toBe(true);
+    expect(
+      isGeminiLocationUnsupportedError(401, '{"error":{"message":"API key not valid"}}')
+    ).toBe(false);
+    expect(
+      isGeminiLocationUnsupportedError(500, 'Internal error')
+    ).toBe(false);
+  });
 });
+

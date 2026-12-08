@@ -1,5 +1,6 @@
 import React from 'react';
-import { SUB_MUSCLES } from '../data/muscles';
+import { getSubMuscleName, SUB_MUSCLES } from '../data/muscles';
+import { useLanguage } from '../i18n';
 import { SubMuscleId } from '../types';
 
 export type MuscleMapMode = 'filter' | 'highlight' | 'heatmap';
@@ -191,6 +192,7 @@ export const MuscleMapSvg: React.FC<MuscleMapSvgProps> = ({
   onSelectMuscle,
   compact = false,
 }) => {
+  const { lang, bi } = useLanguage();
   const [hovered, setHovered] = React.useState<SubMuscleId | null>(null);
 
   const getFill = (id: SubMuscleId): { fill: string; opacity: number; stroke: string } => {
@@ -269,7 +271,7 @@ export const MuscleMapSvg: React.FC<MuscleMapSvgProps> = ({
           onMouseLeave={() => setHovered((prev) => (prev === item.id ? null : prev))}
           onClick={() => onSelectMuscle?.(item.id)}
         >
-          <title>{SUB_MUSCLES[item.id].nameZh}</title>
+          <title>{getSubMuscleName(item.id, lang)}</title>
         </path>
       );
     });
@@ -281,12 +283,12 @@ export const MuscleMapSvg: React.FC<MuscleMapSvgProps> = ({
       <div className={`grid grid-cols-2 gap-2 ${compact ? 'max-w-md mx-auto' : 'max-w-xl mx-auto'}`}>
         <div className="elevated-panel p-2 flex flex-col items-center">
           <span className="text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-            正面 Front
+            {bi('正面 Front', 'Front View')}
           </span>
           <svg
             viewBox="35 0 170 400"
             className={`w-full ${compact ? 'max-h-56' : 'max-h-72'} select-none`}
-            aria-label="正面解剖肌群圖"
+            aria-label={bi('正面解剖肌群圖', 'Anterior muscle map')}
           >
             {renderBodySilhouette(false)}
             {renderPaths(FRONT_PATHS)}
@@ -295,12 +297,12 @@ export const MuscleMapSvg: React.FC<MuscleMapSvgProps> = ({
 
         <div className="elevated-panel p-2 flex flex-col items-center">
           <span className="text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-            背面 Back
+            {bi('背面 Back', 'Back View')}
           </span>
           <svg
             viewBox="35 0 170 400"
             className={`w-full ${compact ? 'max-h-56' : 'max-h-72'} select-none`}
-            aria-label="背面解剖肌群圖"
+            aria-label={bi('背面解剖肌群圖', 'Posterior muscle map')}
           >
             {renderBodySilhouette(true)}
             {renderPaths(BACK_PATHS)}
@@ -314,21 +316,23 @@ export const MuscleMapSvg: React.FC<MuscleMapSvgProps> = ({
           <div className="flex items-center gap-3 text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#F59E0B] inline-block" />
-              主攻肌群
+              {bi('主攻肌群', 'Primary')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#38BDF8]/70 inline-block" />
-              協同參與
+              {bi('協同參與', 'Secondary')}
             </span>
           </div>
         ) : (
           <div className="text-[var(--text-secondary)]">
             {activeInfoId ? (
               <span className="text-[var(--text-primary)] font-medium">
-                {SUB_MUSCLES[activeInfoId].nameZh}
-                <span className="text-[var(--text-muted)] ml-1.5 font-normal">
-                  {SUB_MUSCLES[activeInfoId].nameEn}
-                </span>
+                {getSubMuscleName(activeInfoId, lang)}
+                {lang !== 'en' && (
+                  <span className="text-[var(--text-muted)] ml-1.5 font-normal">
+                    {SUB_MUSCLES[activeInfoId].nameEn}
+                  </span>
+                )}
                 {heatmapLabels[activeInfoId] && (
                   <span className="ml-2 text-[var(--accent)] font-mono-num">
                     {heatmapLabels[activeInfoId]}
@@ -336,7 +340,12 @@ export const MuscleMapSvg: React.FC<MuscleMapSvgProps> = ({
                 )}
               </span>
             ) : (
-              <span>點擊解剖圖上的任何部位即可快速檢視或篩選動作</span>
+              <span>
+                {bi(
+                  '點擊解剖圖上的任何部位即可快速檢視或篩選動作',
+                  'Tap any muscle region on the map to filter or inspect'
+                )}
+              </span>
             )}
           </div>
         )}

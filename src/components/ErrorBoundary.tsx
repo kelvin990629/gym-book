@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Download, RotateCcw } from 'lucide-react';
+import { getStoredLanguage } from '../i18n';
 import { buildBackupPayload, triggerDownloadFile } from '../utils/backup';
 
 interface ErrorBoundaryState {
@@ -24,6 +25,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   private handleEmergencyExport = async () => {
+    const isEn = getStoredLanguage() === 'en';
     try {
       const payload = await buildBackupPayload();
       triggerDownloadFile(
@@ -31,7 +33,11 @@ export class ErrorBoundary extends React.Component<
         JSON.stringify(payload, null, 2)
       );
     } catch {
-      window.alert('無法自動讀取資料庫，請重新整理頁面後再試。');
+      window.alert(
+        isEn
+          ? 'Could not read local database automatically. Please reload the page and try again.'
+          : '無法自動讀取資料庫，請重新整理頁面後再試。'
+      );
     }
   };
 
@@ -40,6 +46,8 @@ export class ErrorBoundary extends React.Component<
       return this.props.children;
     }
 
+    const isEn = getStoredLanguage() === 'en';
+
     return (
       <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-4">
         <div className="surface-card max-w-md w-full p-6 space-y-4 text-center">
@@ -47,9 +55,13 @@ export class ErrorBoundary extends React.Component<
             <AlertTriangle className="w-6 h-6" />
           </div>
           <div className="space-y-1.5">
-            <h1 className="font-bold text-lg">頁面發生非預期錯誤</h1>
+            <h1 className="font-bold text-lg">
+              {isEn ? 'Unexpected Page Error' : '頁面發生非預期錯誤'}
+            </h1>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-              你的所有訓練與 InBody 資料皆安全保存在本機 IndexedDB，不會因畫面異常而遺失。
+              {isEn
+                ? 'All of your workouts, cardio logs, and body stats remain safely stored in local IndexedDB.'
+                : '你的所有訓練與 InBody 資料皆安全保存在本機 IndexedDB，不會因畫面異常而遺失。'}
             </p>
             {this.state.errorMessage && (
               <p className="text-[11px] font-mono-num text-[var(--danger)] bg-[var(--bg-elevated)] p-2 rounded-lg break-words">
@@ -64,7 +76,7 @@ export class ErrorBoundary extends React.Component<
               className="w-full py-2.5 px-4 rounded-xl btn-accent text-sm inline-flex items-center justify-center gap-1.5"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>重新載入 GymBook</span>
+              <span>{isEn ? 'Reload GymBook' : '重新載入 GymBook'}</span>
             </button>
             <button
               type="button"
@@ -72,7 +84,7 @@ export class ErrorBoundary extends React.Component<
               className="w-full py-2.5 px-4 rounded-xl btn-ghost text-xs inline-flex items-center justify-center gap-1.5"
             >
               <Download className="w-4 h-4" />
-              <span>匯出本機 JSON 備份</span>
+              <span>{isEn ? 'Export Local JSON Backup' : '匯出本機 JSON 備份'}</span>
             </button>
           </div>
         </div>

@@ -10,12 +10,18 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DIFFICULTY_LABELS,
-  EQUIPMENT_LABELS,
-  RESISTANCE_LABELS,
+  getDifficultyLabel,
+  getEquipmentLabel,
+  getResistanceLabel,
 } from '../data/exercises';
-import { MUSCLE_GROUPS, SUB_MUSCLES } from '../data/muscles';
+import { getMuscleGroupName, getSubMuscleName } from '../data/muscles';
 import { getRecommendedPrescription } from '../engine/prescription';
+import {
+  getExerciseFormContent,
+  getExerciseSubtitle,
+  getExerciseTitle,
+  useLanguage,
+} from '../i18n';
 import { Exercise, ExerciseOverride, UserProfile } from '../types';
 import { ExerciseDemoVisual } from './ExerciseDemoVisual';
 import { MuscleMapSvg } from './MuscleMapSvg';
@@ -43,6 +49,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
   onDeleteCustom,
   onClose,
 }) => {
+  const { lang, bi, exercisesEn } = useLanguage();
   const [seatSetting, setSeatSetting] = useState(override?.seatSetting ?? '');
   const [gripSetting, setGripSetting] = useState(override?.gripSetting ?? '');
   const [personalNote, setPersonalNote] = useState(override?.personalNote ?? '');
@@ -54,7 +61,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
     setPersonalNote(override?.personalNote ?? '');
   }, [exercise.id, override]);
 
-  const rx = getRecommendedPrescription(exercise, profile);
+  const rx = getRecommendedPrescription(exercise, profile, lang);
+  const title = getExerciseTitle(exercise, lang);
+  const subtitle = getExerciseSubtitle(exercise, lang);
+  const formContent = getExerciseFormContent(exercise, lang, exercisesEn);
 
   const handleSaveNotes = async () => {
     await onSaveOverride({
@@ -74,22 +84,26 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
           <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold">
-                {MUSCLE_GROUPS[exercise.groupId].nameZh}
+                {getMuscleGroupName(exercise.groupId, lang)}
               </span>
               <span className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[11px]">
-                {EQUIPMENT_LABELS[exercise.equipment]}
+                {getEquipmentLabel(exercise.equipment, lang)}
               </span>
               <span className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[11px]">
-                {exercise.isCompound ? '複合多關節' : '孤立單關節'}
+                {exercise.isCompound
+                  ? bi('複合多關節', 'Compound')
+                  : bi('孤立單關節', 'Isolation')}
               </span>
               <span className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[11px]">
-                {DIFFICULTY_LABELS[exercise.difficulty]}
+                {getDifficultyLabel(exercise.difficulty, lang)}
               </span>
             </div>
             <h2 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] truncate">
-              {exercise.nameZh}
+              {title}
             </h2>
-            <p className="text-xs text-[var(--text-secondary)]">{exercise.nameEn}</p>
+            {subtitle && (
+              <p className="text-xs text-[var(--text-secondary)]">{subtitle}</p>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -101,7 +115,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                   ? 'bg-[var(--danger-soft)] border-[var(--danger)]/40 text-[var(--danger)]'
                   : 'btn-ghost text-[var(--text-secondary)]'
               }`}
-              title="收藏動作"
+              title={bi('收藏動作', 'Favorite Exercise')}
             >
               <Heart className={`w-4 h-4 ${override?.isFavorite ? 'fill-current' : ''}`} />
             </button>
@@ -111,7 +125,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                 type="button"
                 onClick={() => onEditCustom(exercise)}
                 className="p-2 rounded-lg btn-ghost text-[var(--text-secondary)]"
-                title="編輯自訂動作"
+                title={bi('編輯自訂動作', 'Edit Custom Exercise')}
               >
                 <Edit3 className="w-4 h-4" />
               </button>
@@ -124,7 +138,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                   onClose();
                 }}
                 className="p-2 rounded-lg btn-ghost text-[var(--danger)]"
-                title="刪除自訂動作"
+                title={bi('刪除自訂動作', 'Delete Custom Exercise')}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -134,7 +148,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               type="button"
               onClick={onClose}
               className="p-2 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-              aria-label="關閉"
+              aria-label={bi('關閉', 'Close')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -143,10 +157,10 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-5 overflow-y-auto space-y-5">
-          {exercise.recommendedTipsZh && (
+          {formContent.recommendedTips && (
             <div className="rounded-xl bg-[var(--info-soft)] border border-[var(--info)]/30 p-3 text-xs text-[var(--text-primary)] leading-relaxed flex gap-2">
               <Sparkles className="w-4 h-4 text-[var(--info)] shrink-0 mt-0.5" />
-              <span>{exercise.recommendedTipsZh}</span>
+              <span>{formContent.recommendedTips}</span>
             </div>
           )}
 
@@ -163,23 +177,31 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
             <div className="lg:col-span-2 space-y-3">
               <div className="elevated-panel p-3.5 space-y-2">
                 <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                  細部肌群與阻力曲線
+                  {bi('細部肌群與阻力曲線', 'Sub-Muscles & Resistance Curve')}
                 </div>
                 <div className="space-y-1.5 text-xs">
                   <div>
-                    <span className="text-[var(--accent)] font-semibold">主攻：</span>
-                    {exercise.primaryMuscles.map((id) => SUB_MUSCLES[id].nameZh).join('、')}
+                    <span className="text-[var(--accent)] font-semibold">
+                      {bi('主攻：', 'Primary: ')}
+                    </span>
+                    {exercise.primaryMuscles
+                      .map((id) => getSubMuscleName(id, lang))
+                      .join(lang === 'en' ? ', ' : '、')}
                   </div>
                   {exercise.secondaryMuscles.length > 0 && (
                     <div>
-                      <span className="text-[var(--info)] font-semibold">協同：</span>
-                      {exercise.secondaryMuscles.map((id) => SUB_MUSCLES[id].nameZh).join('、')}
+                      <span className="text-[var(--info)] font-semibold">
+                        {bi('協同：', 'Secondary: ')}
+                      </span>
+                      {exercise.secondaryMuscles
+                        .map((id) => getSubMuscleName(id, lang))
+                        .join(lang === 'en' ? ', ' : '、')}
                     </div>
                   )}
                   <div className="pt-1 border-t border-[var(--border-subtle)] text-[var(--text-secondary)]">
-                    阻力曲線：
+                    {bi('阻力曲線：', 'Resistance Curve: ')}
                     <span className="text-[var(--text-primary)] font-medium">
-                      {RESISTANCE_LABELS[exercise.resistanceProfile]}
+                      {getResistanceLabel(exercise.resistanceProfile, lang)}
                     </span>
                   </div>
                 </div>
@@ -189,34 +211,46 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
               <div className="rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)] p-3.5 space-y-2">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-[var(--accent)]">
                   <Dumbbell className="w-4 h-4" />
-                  <span>為你計算的最佳訓練處方</span>
+                  <span>{bi('為你計算的最佳訓練處方', 'Personalized Training Prescription')}</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <span className="text-[var(--text-secondary)]">建議組數：</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {bi('建議組數：', 'Sets: ')}
+                    </span>
                     <strong className="font-mono-num">
-                      {rx.setsMin}–{rx.setsMax} 組
+                      {rx.setsMin}–{rx.setsMax} {bi('組', 'sets')}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)]">建議次數：</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {bi('建議次數：', 'Reps: ')}
+                    </span>
                     <strong className="font-mono-num">
-                      {rx.repMin}–{rx.repMax} 下
+                      {rx.repMin}–{rx.repMax} {bi('下', 'reps')}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)]">保留次數：</span>
+                    <span className="text-[var(--text-secondary)]">
+                      {bi('保留次數：', 'Target: ')}
+                    </span>
                     <strong className="font-mono-num">
                       RIR {rx.rirMin}–{rx.rirMax}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-[var(--text-secondary)]">組間休息：</span>
-                    <strong className="font-mono-num">{rx.restSec} 秒</strong>
+                    <span className="text-[var(--text-secondary)]">
+                      {bi('組間休息：', 'Rest: ')}
+                    </span>
+                    <strong className="font-mono-num">
+                      {rx.restSec} {bi('秒', 'sec')}
+                    </strong>
                   </div>
                 </div>
                 <div className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                  節奏 <span className="font-mono-num text-[var(--text-primary)]">{rx.tempo}</span> · {rx.rationaleZh}
+                  {bi('節奏', 'Tempo')}{' '}
+                  <span className="font-mono-num text-[var(--text-primary)]">{rx.tempo}</span> ·{' '}
+                  {rx.rationaleZh}
                 </div>
               </div>
             </div>
@@ -236,7 +270,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Bookmark className="w-4 h-4 text-[var(--accent)]" />
-                <span>我的個人器材設定與心得筆記</span>
+                <span>{bi('我的個人器材設定與心得筆記', 'Personal Setup & Cue Notes')}</span>
               </div>
               <button
                 type="button"
@@ -246,48 +280,51 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                 {savedFlag ? (
                   <>
                     <Check className="w-3.5 h-3.5" />
-                    <span>已儲存</span>
+                    <span>{bi('已儲存', 'Saved')}</span>
                   </>
                 ) : (
-                  <span>儲存筆記</span>
+                  <span>{bi('儲存筆記', 'Save Notes')}</span>
                 )}
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                  椅背／插銷／滑輪高度設定
+                  {bi('椅背／插銷／滑輪高度設定', 'Seat / Pin / Pulley Setting')}
                 </label>
                 <input
                   type="text"
                   value={seatSetting}
                   onChange={(e) => setSeatSetting(e.target.value)}
-                  placeholder="例：座椅 4 格、滑輪調第 12 格"
+                  placeholder={bi('例：座椅 4 格、滑輪調第 12 格', 'e.g. Seat #4, Cable hole #12')}
                   className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs"
                 />
               </div>
               <div>
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                  慣用握距／站距／助握帶備註
+                  {bi('慣用握距／站距／助握帶備註', 'Grip Width / Stance / Straps')}
                 </label>
                 <input
                   type="text"
                   value={gripSetting}
                   onChange={(e) => setGripSetting(e.target.value)}
-                  placeholder="例：無名指對齊滾花環"
+                  placeholder={bi('例：無名指對齊滾花環', 'e.g. Ring finger on knurl rings')}
                   className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs"
                 />
               </div>
             </div>
             <div>
               <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                個人發力提示與受傷避雷筆記
+                {bi('個人發力提示與受傷避雷筆記', 'Personal Form Feel & Injury Prevention Notes')}
               </label>
               <textarea
                 rows={2}
                 value={personalNote}
                 onChange={(e) => setPersonalNote(e.target.value)}
-                placeholder="記下只屬於你自己的動作感受或調整備註..."
+                placeholder={bi(
+                  '記下只屬於你自己的動作感受或調整備註...',
+                  'Write personal mind-muscle connection cues or joint-friendly adjustments...'
+                )}
                 className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs"
               />
             </div>
@@ -297,12 +334,19 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
           {exercise.substitutes.length > 0 && (
             <div className="space-y-2">
               <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                同細部肌群最佳替代動作（點擊切換檢視）
+                {bi(
+                  '同細部肌群最佳替代動作（點擊切換檢視）',
+                  'Best Substitutes Targeting the Same Muscle (Tap to View)'
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
                 {exercise.substitutes.map((subId) => {
                   const sub = allExercisesMap[subId];
                   if (!sub) return null;
+                  const eqShort =
+                    lang === 'en'
+                      ? getEquipmentLabel(sub.equipment, lang)
+                      : getEquipmentLabel(sub.equipment, lang).split(' ')[0];
                   return (
                     <button
                       key={subId}
@@ -310,7 +354,7 @@ export const ExerciseDetailModal: React.FC<ExerciseDetailModalProps> = ({
                       onClick={() => onSelectExercise(sub)}
                       className="px-3 py-1.5 rounded-lg btn-ghost text-xs font-medium"
                     >
-                      {sub.nameZh} · {EQUIPMENT_LABELS[sub.equipment].split(' ')[0]}
+                      {getExerciseTitle(sub, lang)} · {eqShort}
                     </button>
                   );
                 })}

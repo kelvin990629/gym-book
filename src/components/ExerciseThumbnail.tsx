@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCw } from 'lucide-react';
 import { getFreeDbImageUrls } from '../data/exercises';
+import { getExerciseTitle, useLanguage } from '../i18n';
 import { Exercise } from '../types';
 import { ExerciseFormSvg } from './ExerciseFormSvg';
 
@@ -15,6 +16,8 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
   size = 'card',
   autoAnimate = false,
 }) => {
+  const { lang, bi } = useLanguage();
+  const title = getExerciseTitle(exercise, lang);
   const photos = getFreeDbImageUrls(exercise.freeDbId);
   const [frameIdx, setFrameIdx] = useState<0 | 1>(0);
   const [hovered, setHovered] = useState(false);
@@ -40,7 +43,7 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
         {photos && !imgError ? (
           <img
             src={photos[0]}
-            alt={exercise.nameZh}
+            alt={title}
             loading="lazy"
             decoding="async"
             onError={() => setImgError(true)}
@@ -49,7 +52,7 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
         ) : (
           <ExerciseFormSvg
             pattern={exercise.movementPattern}
-            nameZh={exercise.nameZh}
+            nameZh={title}
             compact
           />
         )}
@@ -70,7 +73,9 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
         <>
           <img
             src={photos[frameIdx]}
-            alt={`${exercise.nameZh} 預覽 ${frameIdx === 0 ? '起點' : '終點'}`}
+            alt={`${title} ${bi('預覽', 'preview')} ${
+              frameIdx === 0 ? bi('起點', 'Start') : bi('終點', 'Peak')
+            }`}
             loading="lazy"
             decoding="async"
             onError={() => setImgError(true)}
@@ -83,16 +88,16 @@ export const ExerciseThumbnail: React.FC<ExerciseThumbnailProps> = ({
               setFrameIdx((prev) => (prev === 0 ? 1 : 0));
             }}
             className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/75 hover:bg-black/90 text-white text-[10px] font-medium inline-flex items-center gap-1 backdrop-blur-sm"
-            title="切換起點／終點姿勢"
+            title={bi('切換起點／終點姿勢', 'Toggle Start / Peak position')}
           >
             <RotateCw className="w-2.5 h-2.5" />
-            <span>{frameIdx === 0 ? '起點' : '終點'}</span>
+            <span>{frameIdx === 0 ? bi('起點', 'Start') : bi('終點', 'Peak')}</span>
           </button>
         </>
       ) : (
         <ExerciseFormSvg
           pattern={exercise.movementPattern}
-          nameZh={exercise.nameZh}
+          nameZh={title}
           compact
         />
       )}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLanguage } from '../i18n';
 import { MovementPattern } from '../types';
 
 interface ExerciseFormSvgProps {
@@ -16,6 +17,8 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
   nameZh,
   compact = false,
 }) => {
+  const { bi } = useLanguage();
+
   const renderDiagram = () => {
     switch (pattern) {
       case 'horizontal_push':
@@ -40,7 +43,10 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
               <path d="M138,85 L138,56 M133,62 L138,54 L143,62" stroke="#38BDF8" strokeWidth="2.2" fill="none" strokeLinecap="round" />
             </g>
             <text x="120" y="152" textAnchor="middle" fill="#98A3B3" fontSize="11">
-              手肘微內收 45° · 肩胛後收沉肩穩定
+              {bi(
+                '手肘微內收 45° · 肩胛後收沉肩穩定',
+                '45° elbow tuck · Scapulae retracted & depressed'
+              )}
             </text>
           </g>
         );
@@ -61,7 +67,10 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
             <path d="M68,84 Q80,68 95,62" stroke="#38BDF8" strokeWidth="2.2" fill="none" />
             <path d="M172,84 Q160,68 145,62" stroke="#38BDF8" strokeWidth="2.2" fill="none" />
             <text x="120" y="152" textAnchor="middle" fill="#98A3B3" fontSize="11">
-              固定肘部微彎 15° · 沿肌纖維弧線抱攏
+              {bi(
+                '固定肘部微彎 15° · 沿肌纖維弧線抱攏',
+                'Soft 15° elbow bend · Hug along chest fiber arc'
+              )}
             </text>
           </g>
         );
@@ -83,7 +92,10 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
             <path d="M84,65 L94,95 M89,90 L94,97 L98,89" stroke="#38BDF8" strokeWidth="2.2" fill="none" />
             <path d="M156,65 L146,95 M142,89 L146,97 L151,90" stroke="#38BDF8" strokeWidth="2.2" fill="none" />
             <text x="120" y="152" textAnchor="middle" fill="#98A3B3" fontSize="11">
-              先沉肩再拉手肘進腰側 · 頂端完全伸展
+              {bi(
+                '先沉肩再拉手肘進腰側 · 頂端完全伸展',
+                'Depress shoulders, drive elbows down · Full top stretch'
+              )}
             </text>
           </g>
         );
@@ -102,7 +114,10 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
             <circle cx="122" cy="120" r="5" fill="#F59E0B" />
             <path d="M114,122 L95,108 M102,106 L94,107 L97,115" stroke="#38BDF8" strokeWidth="2.2" fill="none" />
             <text x="120" y="152" textAnchor="middle" fill="#98A3B3" fontSize="11">
-              肩胛先展開再後縮 · 手肘貼身劃弧向髖
+              {bi(
+                '肩胛先展開再後縮 · 手肘貼身劃弧向髖',
+                'Protract then retract · Pull elbows back toward hips'
+              )}
             </text>
           </g>
         );
@@ -122,7 +137,10 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
             {/* Vertical bar path */}
             <line x1="114" y1="36" x2="114" y2="130" stroke="#38BDF8" strokeWidth="1.8" strokeDasharray="4 3" />
             <text x="120" y="154" textAnchor="middle" fill="#98A3B3" fontSize="11">
-              重心落足底中心 · 膝順腳尖不內扣
+              {bi(
+                '重心落足底中心 · 膝順腳尖不內扣',
+                'Balanced over midfoot · Knees track over toes'
+              )}
             </text>
           </g>
         );
@@ -140,7 +158,10 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
             {/* Hip push back arrow */}
             <path d="M84,88 L64,88 M70,83 L63,88 L70,93" stroke="#38BDF8" strokeWidth="2.2" fill="none" />
             <text x="120" y="154" textAnchor="middle" fill="#98A3B3" fontSize="11">
-              脊椎中立平直 · 髖關節水平後推折疊
+              {bi(
+                '脊椎中立平直 · 髖關節水平後推折疊',
+                'Neutral spine · Push hips straight back cleanly'
+              )}
             </text>
           </g>
         );
@@ -154,7 +175,7 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
             <path d="M90,72 Q76,94 94,114" stroke="#38BDF8" strokeWidth="2.4" fill="none" strokeDasharray="4 3" />
             <path d="M150,72 Q164,94 146,114" stroke="#38BDF8" strokeWidth="2.4" fill="none" strokeDasharray="4 3" />
             <text x="120" y="148" textAnchor="middle" fill="#98A3B3" fontSize="11">
-              {nameZh} · 控制離心 2–3 秒 · 全行程張力
+              {nameZh} · {bi('控制離心 2–3 秒 · 全行程張力', '2–3s eccentric · Full ROM tension')}
             </text>
           </g>
         );

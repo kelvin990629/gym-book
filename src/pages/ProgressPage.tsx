@@ -21,13 +21,14 @@ import { CardioLogModal } from '../components/CardioLogModal';
 import { InBodyImportModal } from '../components/InBodyImportModal';
 import { MuscleMapSvg } from '../components/MuscleMapSvg';
 import { PastWorkoutModal } from '../components/PastWorkoutModal';
-import { ALL_SUB_MUSCLE_IDS, SUB_MUSCLES } from '../data/muscles';
+import { ALL_SUB_MUSCLE_IDS, getSubMuscleName } from '../data/muscles';
 import { db } from '../db/database';
 import { analyzeInBodyHistory } from '../engine/inbody';
 import {
   calculateMuscleRecovery,
   getPersonalizedLandmarks,
 } from '../engine/prescription';
+import { getExerciseTitle, useLanguage } from '../i18n';
 import {
   BodyStatEntry,
   CardioLog,
@@ -42,7 +43,7 @@ import {
 } from '../utils/appleHealth';
 import {
   buildCardioSummaryDetails,
-  CARDIO_PRESETS,
+  getCardioLabel,
 } from '../utils/cardio';
 import {
   computeLoggedExerciseVolumeKg,
@@ -238,6 +239,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   allExercisesMap,
   profile,
 }) => {
+  const { lang, locale, bi } = useLanguage();
   const [subTab, setSubTab] = useState<ProgressTab>('heatmap');
   const [heatmapMode, setHeatmapMode] = useState<'recovery' | 'volume'>('recovery');
   const [selectedMuscle, setSelectedMuscle] = useState<SubMuscleId | null>('upper_chest');
@@ -294,40 +296,64 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       if (heatmapMode === 'recovery') {
         if (rec.hoursSinceLastTrained === null) {
           colors[id] = '#374557';
-          labels[id] = '尚未記錄 · 恢復 100%';
+          labels[id] = bi('尚未記錄 · 恢復 100%', 'Untrained · 100% Ready');
         } else if (rec.recoveryPct >= 90) {
           colors[id] = '#22C55E';
-          labels[id] = `已恢復 ${rec.recoveryPct}%（可全力訓練）`;
+          labels[id] = bi(
+            `已恢復 ${rec.recoveryPct}%（可全力訓練）`,
+            `Recovered ${rec.recoveryPct}% (Ready)`
+          );
         } else if (rec.recoveryPct >= 60) {
           colors[id] = '#F59E0B';
-          labels[id] = `恢復中 ${rec.recoveryPct}%（距上次 ${rec.hoursSinceLastTrained}h）`;
+          labels[id] = bi(
+            `恢復中 ${rec.recoveryPct}%（距上次 ${rec.hoursSinceLastTrained}h）`,
+            `Recovering ${rec.recoveryPct}% (${rec.hoursSinceLastTrained}h ago)`
+          );
         } else {
           colors[id] = '#EF4444';
-          labels[id] = `疲勞 ${rec.recoveryPct}%（距上次 ${rec.hoursSinceLastTrained}h）`;
+          labels[id] = bi(
+            `疲勞 ${rec.recoveryPct}%（距上次 ${rec.hoursSinceLastTrained}h）`,
+            `Fatigued ${rec.recoveryPct}% (${rec.hoursSinceLastTrained}h ago)`
+          );
         }
       } else {
         const sets = rec.weeklyEffectiveSets;
         if (sets === 0) {
           colors[id] = '#374557';
-          labels[id] = `近7日 0 組（建議 ${lm.mavMin}-${lm.mavMax} 組）`;
+          labels[id] = bi(
+            `近7日 0 組（建議 ${lm.mavMin}-${lm.mavMax} 組）`,
+            `7d: 0 sets (Target ${lm.mavMin}-${lm.mavMax})`
+          );
         } else if (sets < lm.mev) {
           colors[id] = '#38BDF8';
-          labels[id] = `近7日 ${sets} 組（偏少，低於 MEV ${lm.mev}）`;
+          labels[id] = bi(
+            `近7日 ${sets} 組（偏少，低於 MEV ${lm.mev}）`,
+            `7d: ${sets} sets (Low, < MEV ${lm.mev})`
+          );
         } else if (sets <= lm.mavMax) {
           colors[id] = '#22C55E';
-          labels[id] = `近7日 ${sets} 組（最佳 MAV ${lm.mavMin}-${lm.mavMax}）`;
+          labels[id] = bi(
+            `近7日 ${sets} 組（最佳 MAV ${lm.mavMin}-${lm.mavMax}）`,
+            `7d: ${sets} sets (Optimal MAV ${lm.mavMin}-${lm.mavMax})`
+          );
         } else if (sets <= lm.mrv) {
           colors[id] = '#F59E0B';
-          labels[id] = `近7日 ${sets} 組（高訓練量，上限 ${lm.mrv}）`;
+          labels[id] = bi(
+            `近7日 ${sets} 組（高訓練量，上限 ${lm.mrv}）`,
+            `7d: ${sets} sets (High, MRV ${lm.mrv})`
+          );
         } else {
           colors[id] = '#EF4444';
-          labels[id] = `近7日 ${sets} 組（超過恢復上限 MRV ${lm.mrv}）`;
+          labels[id] = bi(
+            `近7日 ${sets} 組（超過恢復上限 MRV ${lm.mrv}）`,
+            `7d: ${sets} sets (> MRV ${lm.mrv})`
+          );
         }
       }
     }
 
     return { heatmapColors: colors, heatmapLabels: labels };
-  }, [recoveryMap, heatmapMode, profile.level, profile.goal]);
+  }, [recoveryMap, heatmapMode, profile.level, profile.goal, bi]);
 
   const activeLiftId =
     selectedLiftId || loggedExerciseIds[0] || allExercises[0]?.id || '';
@@ -362,7 +388,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       }
 
       rows.push({
-        dateLabel: new Date(log.startedAt).toLocaleDateString('zh-TW', {
+        dateLabel: new Date(log.startedAt).toLocaleDateString(locale, {
           month: 'numeric',
           day: 'numeric',
         }),
@@ -374,7 +400,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       });
     }
     return rows;
-  }, [workoutLogs, activeLiftId, profile.weightUnit]);
+  }, [workoutLogs, activeLiftId, profile.weightUnit, locale]);
 
   const sortedBodyStats = useMemo(
     () =>
@@ -385,8 +411,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   );
 
   const inbodyAnalysis = useMemo(
-    () => analyzeInBodyHistory(sortedBodyStats, profile.heightCm, profile.daysPerWeek),
-    [sortedBodyStats, profile.heightCm, profile.daysPerWeek]
+    () => analyzeInBodyHistory(sortedBodyStats, profile.heightCm, profile.daysPerWeek, lang),
+    [sortedBodyStats, profile.heightCm, profile.daysPerWeek, lang]
   );
 
   const inbodyChartSeries = useMemo<ChartSeries[]>(() => {
@@ -394,7 +420,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     if (chartMode === 'smm_bfm') {
       return [
         {
-          name: '骨骼肌重 SMM',
+          name: bi('骨骼肌重 SMM', 'Skeletal Muscle (SMM)'),
           color: '#22C55E',
           unit,
           points: sortedBodyStats
@@ -405,7 +431,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             })),
         },
         {
-          name: '體脂肪重 BFM',
+          name: bi('體脂肪重 BFM', 'Body Fat Mass (BFM)'),
           color: '#EF4444',
           unit,
           points: sortedBodyStats
@@ -421,7 +447,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     if (chartMode === 'pbf') {
       return [
         {
-          name: '體脂率 PBF',
+          name: bi('體脂率 PBF', 'Body Fat % (PBF)'),
           color: '#F59E0B',
           unit: '%',
           points: sortedBodyStats
@@ -439,14 +465,14 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         .filter((s) => s.visceralFatLevel !== undefined)
         .map((s) => ({ label: s.date.slice(5), value: s.visceralFatLevel! }));
       return [
-        { name: 'InBody 評分', color: '#38BDF8', unit: '分', points: scorePts },
-        { name: '內臟脂肪等級', color: '#F59E0B', unit: '級', points: vflPts },
+        { name: bi('InBody 評分', 'InBody Score'), color: '#38BDF8', unit: bi('分', 'pts'), points: scorePts },
+        { name: bi('內臟脂肪等級', 'Visceral Fat'), color: '#F59E0B', unit: bi('級', 'Lv'), points: vflPts },
       ];
     }
 
     return [
       {
-        name: '體重 Weight',
+        name: bi('體重 Weight', 'Weight'),
         color: '#38BDF8',
         unit,
         points: sortedBodyStats.map((s) => ({
@@ -455,7 +481,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         })),
       },
     ];
-  }, [chartMode, sortedBodyStats, profile.weightUnit]);
+  }, [chartMode, sortedBodyStats, profile.weightUnit, bi]);
 
   const handleSaveBodyStat = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -519,10 +545,13 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            訓練進度、熱圖、有氧與體態分析
+            {bi('訓練進度、熱圖、有氧與體態分析', 'Progress, Recovery, Cardio & Body Analytics')}
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            檢視肌群恢復率、力量 1RM 成長、有氧燃脂耗能與 24/7 HowBody / InBody 體組成趨勢
+            {bi(
+              '檢視肌群恢復率、力量 1RM 成長、有氧燃脂耗能與 24/7 HowBody / InBody 體組成趨勢',
+              'Monitor muscle recovery, estimated 1RM PR curves, cardio burn & 24/7 HowBody / InBody trends'
+            )}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -532,7 +561,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             className="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <HeartPulse className="w-4 h-4 text-[var(--warn)]" />
-            <span>紀錄有氧</span>
+            <span>{bi('紀錄有氧', 'Log Cardio')}</span>
           </button>
           <button
             type="button"
@@ -540,7 +569,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
           >
             <CalendarClock className="w-4 h-4" />
-            <span>補登過往訓練</span>
+            <span>{bi('補登過往訓練', 'Backfill Past Session')}</span>
           </button>
         </div>
       </div>
@@ -555,21 +584,21 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         <div className="surface-card p-3">
           <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1">
             <Award className="w-3.5 h-3.5 text-[var(--accent)]" />
-            總完訓次數
+            {bi('總完訓次數', 'Workouts Done')}
           </div>
           <div className="font-mono-num text-xl font-bold mt-1">{workoutLogs.length}</div>
         </div>
         <div className="surface-card p-3">
           <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-[var(--ok)]" />
-            近 7 日正式組
+            {bi('近 7 日正式組', '7d Working Sets')}
           </div>
           <div className="font-mono-num text-xl font-bold mt-1">{totalWeeklySets}</div>
         </div>
         <div className="surface-card p-3">
           <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1">
             <Scale className="w-3.5 h-3.5 text-[var(--info)]" />
-            最新體重
+            {bi('最新體重', 'Current Weight')}
           </div>
           <div className="font-mono-num text-xl font-bold mt-1">
             {sortedBodyStats.length > 0
@@ -586,10 +615,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       <div className="flex gap-1.5 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-x-auto">
         {(
           [
-            ['heatmap', '肌群恢復', Activity],
-            ['lifts', '動作 PR', TrendingUp],
-            ['cardio', '有氧燃脂', HeartPulse],
-            ['body', '體態/HowBody', Scale],
+            ['heatmap', bi('肌群恢復', 'Recovery'), Activity],
+            ['lifts', bi('動作 PR', 'Lift PRs'), TrendingUp],
+            ['cardio', bi('有氧燃脂', 'Cardio'), HeartPulse],
+            ['body', bi('體態/HowBody', 'HowBody/InBody'), Scale],
           ] as const
         ).map(([k, label, Icon]) => (
           <button
@@ -622,7 +651,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                疲勞恢復狀態
+                {bi('疲勞恢復狀態', 'Recovery Status')}
               </button>
               <button
                 type="button"
@@ -633,7 +662,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                近7日組數達標度
+                {bi('近7日組數達標度', '7-Day Volume Load')}
               </button>
             </div>
 
@@ -642,34 +671,34 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 <>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E]" />
-                    完全恢復 ≥90%
+                    {bi('完全恢復 ≥90%', 'Recovered ≥90%')}
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#F59E0B]" />
-                    恢復中 60-89%
+                    {bi('恢復中 60-89%', 'Recovering 60-89%')}
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#EF4444]" />
-                    疲勞 &lt;60%
+                    {bi('疲勞 <60%', 'Fatigued <60%')}
                   </span>
                 </>
               ) : (
                 <>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#38BDF8]" />
-                    偏少 (&lt;MEV)
+                    {bi('偏少 (<MEV)', 'Low (<MEV)')}
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E]" />
-                    最佳 MAV
+                    {bi('最佳 MAV', 'Optimal MAV')}
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#F59E0B]" />
-                    高量
+                    {bi('高量', 'High')}
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <span className="w-2.5 h-2.5 rounded-sm bg-[#EF4444]" />
-                    超上限 MRV
+                    {bi('超上限 MRV', 'Over MRV')}
                   </span>
                 </>
               )}
@@ -687,7 +716,6 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {ALL_SUB_MUSCLE_IDS.map((id) => {
               const rec = recoveryMap[id];
-              const info = SUB_MUSCLES[id];
               const lm = getPersonalizedLandmarks(id, profile.level, profile.goal);
               const isSelected = selectedMuscle === id;
               return (
@@ -700,20 +728,25 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   }`}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold">{info.nameZh.split('（')[0]}</span>
+                    <span className="font-semibold">
+                      {getSubMuscleName(id, lang).split('（')[0]}
+                    </span>
                     <span
                       className="font-mono-num text-[11px]"
                       style={{ color: heatmapColors[id] }}
                     >
                       {heatmapMode === 'recovery'
                         ? `${rec.recoveryPct}%`
-                        : `${rec.weeklyEffectiveSets} / ${lm.mavMax} 組`}
+                        : `${rec.weeklyEffectiveSets} / ${lm.mavMax} ${bi('組', 'sets')}`}
                     </span>
                   </div>
                   <div className="text-[10px] text-[var(--text-muted)] mt-0.5">
                     {rec.hoursSinceLastTrained === null
-                      ? '尚未有訓練紀錄'
-                      : `上次訓練：${rec.hoursSinceLastTrained} 小時前 · 近7日 ${rec.weeklyEffectiveSets} 組`}
+                      ? bi('尚未有訓練紀錄', 'No workouts logged yet')
+                      : bi(
+                          `上次訓練：${rec.hoursSinceLastTrained} 小時前 · 近7日 ${rec.weeklyEffectiveSets} 組`,
+                          `Last hit: ${rec.hoursSinceLastTrained}h ago · 7d: ${rec.weeklyEffectiveSets} sets`
+                        )}
                   </div>
                 </button>
               );
@@ -727,7 +760,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         <div className="surface-card p-4 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <label className="text-xs font-semibold text-[var(--text-secondary)]">
-              選擇動作查看力量成長曲線：
+              {bi('選擇動作查看力量成長曲線：', 'Select Exercise for Strength Trend:')}
             </label>
             <select
               value={activeLiftId}
@@ -735,21 +768,23 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               className="rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold sm:w-80"
             >
               {loggedExerciseIds.length > 0 && (
-                <optgroup label="已記錄過的動作">
+                <optgroup label={bi('已記錄過的動作', 'Previously Logged')}>
                   {loggedExerciseIds.map((id) => {
                     const ex = allExercisesMap[id];
                     return ex ? (
                       <option key={id} value={id}>
-                        {ex.nameZh} ({ex.nameEn})
+                        {getExerciseTitle(ex, lang)}
+                        {lang !== 'en' ? ` (${ex.nameEn})` : ''}
                       </option>
                     ) : null;
                   })}
                 </optgroup>
               )}
-              <optgroup label="所有動作庫">
+              <optgroup label={bi('所有動作庫', 'Full Exercise Atlas')}>
                 {allExercises.map((ex) => (
                   <option key={ex.id} value={ex.id}>
-                    {ex.nameZh} ({ex.nameEn})
+                    {getExerciseTitle(ex, lang)}
+                    {lang !== 'en' ? ` (${ex.nameEn})` : ''}
                   </option>
                 ))}
               </optgroup>
@@ -758,13 +793,18 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
 
           {liftHistory.length === 0 ? (
             <div className="elevated-panel p-8 text-center text-xs text-[var(--text-secondary)]">
-              此動作目前還沒有完訓紀錄。到「即時紀錄」完成一次訓練後，這裡會自動繪製推估 1RM 與訓練容量趨勢圖！
+              {bi(
+                '此動作目前還沒有完訓紀錄。到「即時紀錄」完成一次訓練後，這裡會自動繪製推估 1RM 與訓練容量趨勢圖！',
+                'No logged sessions for this movement yet. Complete a workout in Train to plot your 1RM and volume curve!'
+              )}
             </div>
           ) : (
             <div className="space-y-4">
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div className="elevated-panel p-3">
-                  <div className="text-[11px] text-[var(--text-secondary)]">歷史最佳推估 1RM</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('歷史最佳推估 1RM', 'All-Time Est. 1RM')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold text-[var(--accent)] mt-0.5">
                     {formatWeight(
                       Math.max(...liftHistory.map((r) => r.est1RmKg)),
@@ -773,7 +813,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   </div>
                 </div>
                 <div className="elevated-panel p-3">
-                  <div className="text-[11px] text-[var(--text-secondary)]">歷史最大使用重量</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('歷史最大使用重量', 'Heaviest Top Set')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold mt-0.5">
                     {formatWeight(
                       Math.max(...liftHistory.map((r) => r.topWeightKg)),
@@ -782,7 +824,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   </div>
                 </div>
                 <div className="elevated-panel p-3 col-span-2 sm:col-span-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">單次最高容量 Volume</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('單次最高容量 Volume', 'Best Session Volume')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold text-[var(--ok)] mt-0.5">
                     {formatWeight(
                       Math.max(...liftHistory.map((r) => r.volumeKg)),
@@ -796,7 +840,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 <MultiLineChart
                   seriesList={[
                     {
-                      name: '推估 1RM',
+                      name: bi('推估 1RM', 'Est. 1RM'),
                       color: '#F59E0B',
                       unit: profile.weightUnit,
                       points: liftHistory.map((r) => ({
@@ -810,7 +854,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
 
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                  歷史紀錄明細
+                  {bi('歷史紀錄明細', 'Session Log Breakdown')}
                 </div>
                 {[...liftHistory].reverse().map((r, i) => (
                   <div
@@ -818,9 +862,12 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     className="elevated-panel px-3 py-2 flex items-center justify-between text-xs font-mono-num"
                   >
                     <span className="text-[var(--text-secondary)]">
-                      {new Date(r.startedAt).toLocaleDateString('zh-TW')}
+                      {new Date(r.startedAt).toLocaleDateString(locale)}
                     </span>
-                    <span>最佳組：{r.bestSetText}</span>
+                    <span>
+                      {bi('最佳組：', 'Best: ')}
+                      {r.bestSetText}
+                    </span>
                     <span className="text-[var(--accent)] font-bold">
                       1RM {formatWeight(r.est1RmKg, profile.weightUnit)}
                     </span>
@@ -837,9 +884,17 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         <div className="space-y-4">
           <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
             <div>
-              <h2 className="font-bold text-sm">有氧燃脂紀錄與每週 150 分鐘追蹤</h2>
+              <h2 className="font-bold text-sm">
+                {bi(
+                  '有氧燃脂紀錄與每週 150 分鐘追蹤',
+                  'Fat-Burn Cardio & 150 Min Weekly Target'
+                )}
+              </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                紀錄重訓後跑步機爬坡、樓梯機與各項有氧消耗，支援一鍵同步至 Apple Watch 捷徑
+                {bi(
+                  '紀錄重訓後跑步機爬坡、樓梯機與各項有氧消耗，支援一鍵同步至 Apple Watch 捷徑',
+                  'Track post-lift incline walks, StairMaster, Zone-2 runs & sync cleanly to Apple Watch'
+                )}
               </p>
             </div>
             <button
@@ -848,7 +903,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>新增有氧紀錄</span>
+              <span>{bi('新增有氧紀錄', 'Log Cardio')}</span>
             </button>
           </div>
 
@@ -862,13 +917,13 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
             <div className="surface-card p-3 space-y-1.5">
               <div className="text-[11px] text-[var(--text-secondary)] flex items-center justify-between">
-                <span>近 7 日有氧累積</span>
+                <span>{bi('近 7 日有氧累積', '7-Day Cardio Minutes')}</span>
                 <span className="font-mono-num text-[var(--accent)] font-bold">
                   {weeklyCardioStats.goalPct}%
                 </span>
               </div>
               <div className="font-mono-num text-lg font-bold">
-                {weeklyCardioStats.minutes} / 150 分鐘
+                {weeklyCardioStats.minutes} / 150 {bi('分鐘', 'min')}
               </div>
               <div className="h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
                 <div
@@ -879,22 +934,30 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             </div>
 
             <div className="surface-card p-3 space-y-1">
-              <div className="text-[11px] text-[var(--text-secondary)]">近 7 日估算耗能</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">
+                {bi('近 7 日估算耗能', '7-Day Estimated Burn')}
+              </div>
               <div className="font-mono-num text-lg font-bold text-[var(--warn)]">
                 {weeklyCardioStats.kcal} kcal
               </div>
               <div className="text-[10px] text-[var(--text-secondary)]">
-                共完成 {weeklyCardioStats.sessions} 次有氧訓練
+                {bi(
+                  `共完成 ${weeklyCardioStats.sessions} 次有氧訓練`,
+                  `${weeklyCardioStats.sessions} cardio session(s) completed`
+                )}
               </div>
             </div>
 
             <div className="surface-card p-3 space-y-1 col-span-2 sm:col-span-1">
-              <div className="text-[11px] text-[var(--text-secondary)]">重訓後燃脂銜接</div>
+              <div className="text-[11px] text-[var(--text-secondary)]">
+                {bi('重訓後燃脂銜接', 'Post-Lift Cardio Sessions')}
+              </div>
               <div className="font-mono-num text-lg font-bold text-[var(--ok)]">
-                {weeklyCardioStats.postCount} / {weeklyCardioStats.sessions} 次
+                {weeklyCardioStats.postCount} / {weeklyCardioStats.sessions}{' '}
+                {bi('次', '')}
               </div>
               <div className="text-[10px] text-[var(--text-secondary)]">
-                於重訓後接續燃脂之場次比例
+                {bi('於重訓後接續燃脂之場次比例', 'Sessions paired directly after lifting')}
               </div>
             </div>
           </div>
@@ -902,18 +965,26 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           {sortedCardioLogs.length === 0 ? (
             <div className="surface-card p-8 text-center space-y-3">
               <HeartPulse className="w-8 h-8 text-[var(--warn)] mx-auto" />
-              <div className="text-sm font-semibold">尚無有氧燃脂紀錄</div>
+              <div className="text-sm font-semibold">
+                {bi('尚無有氧燃脂紀錄', 'No Cardio Logs Yet')}
+              </div>
               <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
-                重訓後走 30 分鐘跑步機爬坡（12% / 4.8 km/h）或踩 20 分鐘樓梯機，可提升全天脂肪氧化率。點擊右上角「＋ 新增有氧紀錄」開始累積！
+                {bi(
+                  '重訓後走 30 分鐘跑步機爬坡（12% / 4.8 km/h）或踩 20 分鐘樓梯機，可提升全天脂肪氧化率。點擊右上角「＋ 新增有氧紀錄」開始累積！',
+                  'Doing 30 min of 12% incline treadmill walk or 20 min on the StairMaster after lifting amplifies fat oxidation. Tap Log Cardio above to start!'
+                )}
               </p>
             </div>
           ) : (
             <div className="space-y-2">
               <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                歷史有氧明細（共 {sortedCardioLogs.length} 筆）
+                {bi(
+                  `歷史有氧明細（共 ${sortedCardioLogs.length} 筆）`,
+                  `Cardio History (${sortedCardioLogs.length} sessions)`
+                )}
               </div>
               {sortedCardioLogs.map((c) => {
-                const preset = CARDIO_PRESETS[c.type];
+                const label = getCardioLabel(c.type, lang);
                 return (
                   <div
                     key={c.id}
@@ -922,15 +993,15 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-sm text-[var(--text-primary)]">
-                          {preset?.labelZh ?? c.type}
+                          {label}
                         </span>
                         {c.postWorkout && (
                           <span className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn)] font-semibold">
-                            重訓後燃脂
+                            {bi('重訓後燃脂', 'Post-Lift Burn')}
                           </span>
                         )}
                         <span className="text-[11px] text-[var(--text-secondary)] font-mono-num">
-                          {new Date(c.startedAt).toLocaleString('zh-TW', {
+                          {new Date(c.startedAt).toLocaleString(locale, {
                             month: 'numeric',
                             day: 'numeric',
                             hour: '2-digit',
@@ -939,11 +1010,12 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                         </span>
                       </div>
                       <div className="font-mono-num text-[11px] text-[var(--text-secondary)]">
-                        {buildCardioSummaryDetails(c)}
+                        {buildCardioSummaryDetails(c, lang)}
                       </div>
                       {c.note && (
                         <div className="text-[11px] text-[var(--text-primary)]">
-                          備註：{c.note}
+                          {bi('備註：', 'Note: ')}
+                          {c.note}
                         </div>
                       )}
                     </div>
@@ -953,26 +1025,32 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                         onClick={async () => {
                           const res = await syncWorkoutViaAppleShortcut(
                             profile.appleShortcutName,
-                            buildAppleCardioPayload(c)
+                            buildAppleCardioPayload(c, lang)
                           );
                           setCardioSyncNotice(
                             res.launched
-                              ? `已複製「${preset?.labelZh ?? c.type}」有氧資料並喚起 Apple 捷徑（iOS Health / Watch）！`
-                              : '已複製有氧 JSON 至剪貼簿，請於 iPhone 捷徑執行匯入 Apple Health。'
+                              ? bi(
+                                  `已複製「${label}」有氧資料並喚起 Apple 捷徑（iOS Health / Watch）！`,
+                                  `Copied "${label}" cardio payload and launched Apple Shortcuts!`
+                                )
+                              : bi(
+                                  '已複製有氧 JSON 至剪貼簿，請於 iPhone 捷徑執行匯入 Apple Health。',
+                                  'Copied cardio JSON to clipboard. Run your iPhone Shortcut to save into Apple Health.'
+                                )
                           );
                         }}
-                        title="同步至 Apple Watch / 健康捷徑"
+                        title={bi('同步至 Apple Watch / 健康捷徑', 'Sync to Apple Health / Watch')}
                         className="px-2.5 py-1.5 rounded-lg btn-ghost text-[11px] text-[var(--info)] inline-flex items-center gap-1"
                       >
                         <Watch className="w-3.5 h-3.5" />
-                        <span>Watch 同步</span>
+                        <span>{bi('Watch 同步', 'Watch Sync')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={async () => {
                           await db.cardioLogs.delete(c.id);
                         }}
-                        aria-label="刪除此有氧紀錄"
+                        aria-label={bi('刪除此有氧紀錄', 'Delete cardio record')}
                         className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--danger)]"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -992,9 +1070,17 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           {/* Action Bar */}
           <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
             <div>
-              <h2 className="font-bold text-sm">24/7 Fitness HowBody / InBody 體態分析中心</h2>
+              <h2 className="font-bold text-sm">
+                {bi(
+                  '24/7 Fitness HowBody / InBody 體態分析中心',
+                  '24/7 Fitness HowBody / InBody Analytics'
+                )}
+              </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                支援多張 HowBody 截圖 AI 合併辨識、逐頁文字累加、CSV 或手動填寫，自動判讀 C/I/D 體型與 FFMI
+                {bi(
+                  '免 API Key 香港可用：支援多張 HowBody 截圖離線 OCR 辨識、逐頁原況文字累加、CSV 或手動填寫，自動判讀 C/I/D 體型與 FFMI',
+                  'No API Key · Works in HK: Offline multi-screenshot OCR, Live Text paste, CSV & C/I/D + FFMI diagnostics'
+                )}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1004,7 +1090,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>快速記體重／圍度</span>
+                <span>{bi('快速記體重／圍度', 'Quick Weigh-In')}</span>
               </button>
               <button
                 type="button"
@@ -1012,7 +1098,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <FileUp className="w-4 h-4" />
-                <span>匯入 24/7 HowBody / InBody</span>
+                <span>{bi('匯入 24/7 HowBody / InBody', 'Import 24/7 HowBody / InBody')}</span>
               </button>
             </div>
           </div>
@@ -1020,10 +1106,14 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           {/* Collapsible Quick Manual Body Stat Form */}
           {showQuickManualForm && (
             <form onSubmit={handleSaveBodyStat} className="surface-card p-4 space-y-3 text-xs">
-              <div className="font-bold text-sm">快速新增體重與圍度紀錄</div>
+              <div className="font-bold text-sm">
+                {bi('快速新增體重與圍度紀錄', 'Quick Weight & Measurements Entry')}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div>
-                  <label className="text-[var(--text-secondary)] block mb-1">日期</label>
+                  <label className="text-[var(--text-secondary)] block mb-1">
+                    {bi('日期', 'Date')}
+                  </label>
                   <input
                     type="date"
                     value={statDate}
@@ -1033,7 +1123,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 </div>
                 <div>
                   <label className="text-[var(--text-secondary)] block mb-1">
-                    體重 ({profile.weightUnit}) *
+                    {bi(`體重 (${profile.weightUnit}) *`, `Weight (${profile.weightUnit}) *`)}
                   </label>
                   <input
                     type="number"
@@ -1045,18 +1135,22 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[var(--text-secondary)] block mb-1">體脂率 (%)</label>
+                  <label className="text-[var(--text-secondary)] block mb-1">
+                    {bi('體脂率 (%)', 'Body Fat (%)')}
+                  </label>
                   <input
                     type="number"
                     step="0.1"
-                    placeholder="例 15.2"
+                    placeholder={bi('例 15.2', 'e.g. 15.2')}
                     value={statBf}
                     onChange={(e) => setStatBf(e.target.value)}
                     className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
                   />
                 </div>
                 <div>
-                  <label className="text-[var(--text-secondary)] block mb-1">胸圍 (cm)</label>
+                  <label className="text-[var(--text-secondary)] block mb-1">
+                    {bi('胸圍 (cm)', 'Chest (cm)')}
+                  </label>
                   <input
                     type="number"
                     step="0.5"
@@ -1066,7 +1160,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[var(--text-secondary)] block mb-1">臂圍 (cm)</label>
+                  <label className="text-[var(--text-secondary)] block mb-1">
+                    {bi('臂圍 (cm)', 'Arm (cm)')}
+                  </label>
                   <input
                     type="number"
                     step="0.5"
@@ -1076,7 +1172,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[var(--text-secondary)] block mb-1">腰圍 (cm)</label>
+                  <label className="text-[var(--text-secondary)] block mb-1">
+                    {bi('腰圍 (cm)', 'Waist (cm)')}
+                  </label>
                   <input
                     type="number"
                     step="0.5"
@@ -1086,7 +1184,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="text-[var(--text-secondary)] block mb-1">腿圍 (cm)</label>
+                  <label className="text-[var(--text-secondary)] block mb-1">
+                    {bi('腿圍 (cm)', 'Thigh (cm)')}
+                  </label>
                   <input
                     type="number"
                     step="0.5"
@@ -1101,7 +1201,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     className="w-full py-2 rounded-lg btn-accent inline-flex items-center justify-center gap-1 font-semibold"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>儲存紀錄</span>
+                    <span>{bi('儲存紀錄', 'Save')}</span>
                   </button>
                 </div>
               </div>
@@ -1111,9 +1211,14 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           {!inbodyAnalysis ? (
             <div className="surface-card p-8 text-center space-y-3">
               <Scale className="w-8 h-8 text-[var(--accent)] mx-auto" />
-              <div className="text-sm font-semibold">尚無 HowBody / InBody 或體態測量紀錄</div>
+              <div className="text-sm font-semibold">
+                {bi('尚無 HowBody / InBody 或體態測量紀錄', 'No HowBody / InBody Records Yet')}
+              </div>
               <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
-                點擊右上角「匯入 24/7 HowBody / InBody」，即可一次選取多張 HowBody 截圖 AI 合併辨識、逐頁原況文字累加或手動填寫，開始追蹤肌肉與體脂趨勢！
+                {bi(
+                  '點擊右上角「匯入 24/7 HowBody / InBody」，即可一次選取多張 HowBody 截圖離線 OCR 合併辨識、逐頁原況文字累加或手動填寫，開始追蹤肌肉與體脂趨勢！',
+                  'Click Import 24/7 HowBody / InBody above to scan multi-page screenshots offline on-device, paste Live Text page-by-page, or enter numbers manually.'
+                )}
               </p>
             </div>
           ) : (
@@ -1121,7 +1226,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               {/* 8 Key Metric Snapshot Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">體重 Weight</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('體重 Weight', 'Weight')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold">
                     {formatWeight(inbodyAnalysis.latest.weightKg, profile.weightUnit)}
                   </div>
@@ -1137,7 +1244,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 </div>
 
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">骨骼肌重 SMM</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('骨骼肌重 SMM', 'Skeletal Muscle (SMM)')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold text-[var(--ok)]">
                     {inbodyAnalysis.latest.skeletalMuscleMassKg !== undefined
                       ? formatWeight(inbodyAnalysis.latest.skeletalMuscleMassKg, profile.weightUnit)
@@ -1158,7 +1267,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 </div>
 
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">體脂率 PBF</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('體脂率 PBF', 'Body Fat % (PBF)')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold text-[var(--warn)]">
                     {inbodyAnalysis.latest.bodyFatPct !== undefined
                       ? `${inbodyAnalysis.latest.bodyFatPct}%`
@@ -1172,7 +1283,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 </div>
 
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">體脂肪重 BFM</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('體脂肪重 BFM', 'Body Fat Mass (BFM)')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold text-[var(--danger)]">
                     {inbodyAnalysis.latest.bodyFatMassKg !== undefined
                       ? formatWeight(inbodyAnalysis.latest.bodyFatMassKg, profile.weightUnit)
@@ -1190,21 +1303,25 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 </div>
 
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">InBody 評分</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('InBody 評分', 'Body / InBody Score')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold text-[var(--info)]">
                     {inbodyAnalysis.latest.inbodyScore !== undefined
-                      ? `${inbodyAnalysis.latest.inbodyScore} 分`
+                      ? `${inbodyAnalysis.latest.inbodyScore} ${bi('分', 'pts')}`
                       : '—'}
                   </div>
                   <DeltaPill
                     delta={inbodyAnalysis.deltas?.inbodyScore}
-                    unit="分"
+                    unit={bi('分', 'pts')}
                     goodWhenPositive={true}
                   />
                 </div>
 
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">內臟脂肪 VFL</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('內臟脂肪 VFL', 'Visceral Fat (VFL)')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold">
                     {inbodyAnalysis.latest.visceralFatLevel !== undefined
                       ? `Lv.${inbodyAnalysis.latest.visceralFatLevel}`
@@ -1212,13 +1329,15 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   </div>
                   <DeltaPill
                     delta={inbodyAnalysis.deltas?.visceralFatLevel}
-                    unit="級"
+                    unit={bi('級', 'Lv')}
                     goodWhenPositive={false}
                   />
                 </div>
 
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">基礎代謝 BMR</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('基礎代謝 BMR', 'BMR')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold">
                     {inbodyAnalysis.latest.bmrKcal !== undefined
                       ? `${inbodyAnalysis.latest.bmrKcal} kcal`
@@ -1232,9 +1351,13 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 </div>
 
                 <div className="surface-card p-3 space-y-1">
-                  <div className="text-[11px] text-[var(--text-secondary)]">FFMI 體格指數</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    {bi('FFMI 體格指數', 'FFMI Index')}
+                  </div>
                   <div className="font-mono-num text-lg font-bold text-[var(--accent)]">
-                    {inbodyAnalysis.ffmi ? inbodyAnalysis.ffmi.value : '待填身高'}
+                    {inbodyAnalysis.ffmi
+                      ? inbodyAnalysis.ffmi.value
+                      : bi('待填身高', 'Add Height')}
                   </div>
                   {inbodyAnalysis.ffmi && (
                     <div className="text-[10px] text-[var(--text-secondary)]">
@@ -1257,7 +1380,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     </p>
                     {inbodyAnalysis.ffmKg !== undefined && (
                       <div className="pt-1 text-[11px] font-mono-num text-[var(--text-primary)]">
-                        去脂體重 (FFM)：<strong>{inbodyAnalysis.ffmKg} kg</strong>
+                        {bi('去脂體重 (FFM)：', 'Fat-Free Mass (FFM): ')}
+                        <strong>{inbodyAnalysis.ffmKg} kg</strong>
                       </div>
                     )}
                   </div>
@@ -1276,7 +1400,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     }`}
                   >
                     <div className="font-bold text-sm">
-                      週期變化診斷：{inbodyAnalysis.cycleVerdict.titleZh}
+                      {bi('週期變化診斷：', 'Cycle Diagnostic: ')}
+                      {inbodyAnalysis.cycleVerdict.titleZh}
                     </div>
                     <p className="text-[var(--text-secondary)] leading-relaxed">
                       {inbodyAnalysis.cycleVerdict.detailZh}
@@ -1287,29 +1412,40 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 {inbodyAnalysis.nutritionTargets && (
                   <div className="surface-card p-4 space-y-2 md:col-span-2">
                     <div className="font-bold text-sm">
-                      依目前 BMR 與每週 {profile.daysPerWeek} 練估算每日營養目標
+                      {bi(
+                        `依目前 BMR 與每週 ${profile.daysPerWeek} 練估算每日營養目標`,
+                        `Daily Calorie & Protein Targets (${profile.daysPerWeek}x/wk activity)`
+                      )}
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-num">
                       <div className="elevated-panel p-2.5">
-                        <div className="text-[10px] text-[var(--text-secondary)]">預估維持 TDEE</div>
+                        <div className="text-[10px] text-[var(--text-secondary)]">
+                          {bi('預估維持 TDEE', 'Est. Maintenance TDEE')}
+                        </div>
                         <div className="font-bold text-sm">
                           {inbodyAnalysis.nutritionTargets.estimatedTdeeKcal} kcal
                         </div>
                       </div>
                       <div className="elevated-panel p-2.5">
-                        <div className="text-[10px] text-[var(--ok)]">乾淨增肌建議</div>
+                        <div className="text-[10px] text-[var(--ok)]">
+                          {bi('乾淨增肌建議', 'Lean Bulk (+250)')}
+                        </div>
                         <div className="font-bold text-sm text-[var(--ok)]">
                           {inbodyAnalysis.nutritionTargets.leanBulkKcal} kcal
                         </div>
                       </div>
                       <div className="elevated-panel p-2.5">
-                        <div className="text-[10px] text-[var(--info)]">溫和減脂建議</div>
+                        <div className="text-[10px] text-[var(--info)]">
+                          {bi('溫和減脂建議', 'Moderate Cut (-400)')}
+                        </div>
                         <div className="font-bold text-sm text-[var(--info)]">
                           {inbodyAnalysis.nutritionTargets.cutKcal} kcal
                         </div>
                       </div>
                       <div className="elevated-panel p-2.5">
-                        <div className="text-[10px] text-[var(--accent)]">每日蛋白質 (1.6-2.2g)</div>
+                        <div className="text-[10px] text-[var(--accent)]">
+                          {bi('每日蛋白質 (1.6-2.2g)', 'Daily Protein (1.6-2.2g/kg)')}
+                        </div>
                         <div className="font-bold text-sm text-[var(--accent)]">
                           {inbodyAnalysis.nutritionTargets.proteinMinG}–
                           {inbodyAnalysis.nutritionTargets.proteinMaxG} g
@@ -1325,11 +1461,18 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   {inbodyAnalysis.symmetry && (
                     <div className="surface-card p-4 space-y-2.5">
-                      <div className="font-bold text-sm">部位別肌肉左右對稱分析</div>
+                      <div className="font-bold text-sm">
+                        {bi('部位別肌肉左右對稱分析', 'Segmental Muscle Symmetry')}
+                      </div>
                       <div className="space-y-2 font-mono-num">
                         {inbodyAnalysis.symmetry.leftArmKg && inbodyAnalysis.symmetry.rightArmKg && (
                           <div className="elevated-panel p-2.5 flex items-center justify-between">
-                            <span>上肢：左 {inbodyAnalysis.symmetry.leftArmKg} kg vs 右 {inbodyAnalysis.symmetry.rightArmKg} kg</span>
+                            <span>
+                              {bi(
+                                `上肢：左 ${inbodyAnalysis.symmetry.leftArmKg} kg vs 右 ${inbodyAnalysis.symmetry.rightArmKg} kg`,
+                                `Arms: L ${inbodyAnalysis.symmetry.leftArmKg} kg vs R ${inbodyAnalysis.symmetry.rightArmKg} kg`
+                              )}
+                            </span>
                             <span
                               className={
                                 Math.abs(inbodyAnalysis.symmetry.armDiffPct ?? 0) >= 5
@@ -1337,13 +1480,18 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                                   : 'text-[var(--ok)]'
                               }
                             >
-                              差 {Math.abs(inbodyAnalysis.symmetry.armDiffPct ?? 0)}%
+                              {bi('差', 'Diff')} {Math.abs(inbodyAnalysis.symmetry.armDiffPct ?? 0)}%
                             </span>
                           </div>
                         )}
                         {inbodyAnalysis.symmetry.leftLegKg && inbodyAnalysis.symmetry.rightLegKg && (
                           <div className="elevated-panel p-2.5 flex items-center justify-between">
-                            <span>下肢：左 {inbodyAnalysis.symmetry.leftLegKg} kg vs 右 {inbodyAnalysis.symmetry.rightLegKg} kg</span>
+                            <span>
+                              {bi(
+                                `下肢：左 ${inbodyAnalysis.symmetry.leftLegKg} kg vs 右 ${inbodyAnalysis.symmetry.rightLegKg} kg`,
+                                `Legs: L ${inbodyAnalysis.symmetry.leftLegKg} kg vs R ${inbodyAnalysis.symmetry.rightLegKg} kg`
+                              )}
+                            </span>
                             <span
                               className={
                                 Math.abs(inbodyAnalysis.symmetry.legDiffPct ?? 0) >= 5
@@ -1351,13 +1499,13 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                                   : 'text-[var(--ok)]'
                               }
                             >
-                              差 {Math.abs(inbodyAnalysis.symmetry.legDiffPct ?? 0)}%
+                              {bi('差', 'Diff')} {Math.abs(inbodyAnalysis.symmetry.legDiffPct ?? 0)}%
                             </span>
                           </div>
                         )}
                         {inbodyAnalysis.symmetry.trunkKg && (
                           <div className="elevated-panel p-2.5 flex items-center justify-between">
-                            <span>軀幹核心肌肉量</span>
+                            <span>{bi('軀幹核心肌肉量', 'Trunk Lean Mass')}</span>
                             <strong>{inbodyAnalysis.symmetry.trunkKg} kg</strong>
                           </div>
                         )}
@@ -1383,7 +1531,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     <div className="surface-card p-4 space-y-2">
                       <div className="flex items-center gap-2 font-bold text-sm">
                         <Droplets className="w-4 h-4 text-[var(--info)]" />
-                        <span>ECW/TBW 水分與恢復指標</span>
+                        <span>{bi('ECW/TBW 水分與恢復指標', 'ECW/TBW Hydration & Inflammation')}</span>
                       </div>
                       <div className="font-mono-num text-xl font-bold">
                         {inbodyAnalysis.ecwStatus.ratio.toFixed(3)}
@@ -1405,14 +1553,16 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               {/* Multi-Series Interactive Trend Chart */}
               <div className="surface-card p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs font-bold">體組成趨勢折線圖</div>
+                  <div className="text-xs font-bold">
+                    {bi('體組成趨勢折線圖', 'Body Composition Trend Chart')}
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(
                       [
-                        ['smm_bfm', '骨骼肌 vs 體脂肪'],
-                        ['pbf', '體脂率 %'],
-                        ['weight', '體重'],
-                        ['score', '評分 / 內臟脂肪'],
+                        ['smm_bfm', bi('骨骼肌 vs 體脂肪', 'SMM vs BFM')],
+                        ['pbf', bi('體脂率 %', 'Body Fat %')],
+                        ['weight', bi('體重', 'Weight')],
+                        ['score', bi('評分 / 內臟脂肪', 'Score / VFL')],
                       ] as const
                     ).map(([k, lbl]) => (
                       <button
@@ -1435,14 +1585,22 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                   <MultiLineChart seriesList={inbodyChartSeries} />
                 ) : (
                   <div className="elevated-panel p-6 text-center text-xs text-[var(--text-secondary)]">
-                    目前切換的指標尚無足夠數據，點上方按鈕匯入 InBody 報告或切換到「體重」檢視。
+                    {bi(
+                      '目前切換的指標尚無足夠數據，點上方按鈕匯入 InBody 報告或切換到「體重」檢視。',
+                      'Not enough entries for this chart metric yet — import an InBody report or switch to Weight view.'
+                    )}
                   </div>
                 )}
               </div>
 
               {/* History List */}
               <div className="surface-card p-4 space-y-2.5">
-                <div className="text-xs font-bold">測量歷史紀錄 ({sortedBodyStats.length})</div>
+                <div className="text-xs font-bold">
+                  {bi(
+                    `測量歷史紀錄 (${sortedBodyStats.length})`,
+                    `Measurement History (${sortedBodyStats.length})`
+                  )}
+                </div>
                 {[...sortedBodyStats].reverse().map((s) => {
                   const open = expandedStatId === s.id;
                   return (
@@ -1464,14 +1622,19 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                           </span>
                           {s.skeletalMuscleMassKg !== undefined && (
                             <span className="text-[var(--ok)]">
-                              肌 {formatWeight(s.skeletalMuscleMassKg, profile.weightUnit)}
+                              {bi('肌', 'SMM')} {formatWeight(s.skeletalMuscleMassKg, profile.weightUnit)}
                             </span>
                           )}
                           {s.bodyFatPct !== undefined && (
-                            <span className="text-[var(--warn)]">脂 {s.bodyFatPct}%</span>
+                            <span className="text-[var(--warn)]">
+                              {bi('脂', 'PBF')} {s.bodyFatPct}%
+                            </span>
                           )}
                           {s.inbodyScore !== undefined && (
-                            <span className="text-[var(--info)]">{s.inbodyScore}分</span>
+                            <span className="text-[var(--info)]">
+                              {s.inbodyScore}
+                              {bi('分', 'pt')}
+                            </span>
                           )}
                           {open ? (
                             <ChevronUp className="w-3.5 h-3.5 text-[var(--text-muted)]" />
@@ -1484,7 +1647,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                           type="button"
                           onClick={() => db.bodyStats.delete(s.id)}
                           className="p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
-                          title="刪除紀錄"
+                          title={bi('刪除紀錄', 'Delete entry')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -1493,39 +1656,40 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                       {open && (
                         <div className="pt-2 border-t border-[var(--border-subtle)] grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-num text-[var(--text-secondary)]">
                           {s.bodyFatMassKg !== undefined && (
-                            <div>體脂肪重：{s.bodyFatMassKg} kg</div>
+                            <div>{bi('體脂肪重：', 'BFM: ')}{s.bodyFatMassKg} kg</div>
                           )}
                           {s.bmi !== undefined && <div>BMI：{s.bmi}</div>}
                           {s.visceralFatLevel !== undefined && (
-                            <div>內臟脂肪：Lv.{s.visceralFatLevel}</div>
+                            <div>{bi('內臟脂肪：', 'VFL: ')}Lv.{s.visceralFatLevel}</div>
                           )}
                           {s.bmrKcal !== undefined && <div>BMR：{s.bmrKcal} kcal</div>}
-                          {s.whr !== undefined && <div>腰臀比：{s.whr}</div>}
+                          {s.whr !== undefined && <div>{bi('腰臀比：', 'WHR: ')}{s.whr}</div>}
                           {s.ecwRatio !== undefined && (
                             <div>ECW/TBW：{s.ecwRatio.toFixed(3)}</div>
                           )}
                           {s.segLeanLeftArmKg !== undefined && (
-                            <div>左上肢：{s.segLeanLeftArmKg} kg</div>
+                            <div>{bi('左上肢：', 'L. Arm: ')}{s.segLeanLeftArmKg} kg</div>
                           )}
                           {s.segLeanRightArmKg !== undefined && (
-                            <div>右上肢：{s.segLeanRightArmKg} kg</div>
+                            <div>{bi('右上肢：', 'R. Arm: ')}{s.segLeanRightArmKg} kg</div>
                           )}
                           {s.segLeanTrunkKg !== undefined && (
-                            <div>軀幹：{s.segLeanTrunkKg} kg</div>
+                            <div>{bi('軀幹：', 'Trunk: ')}{s.segLeanTrunkKg} kg</div>
                           )}
                           {s.segLeanLeftLegKg !== undefined && (
-                            <div>左下肢：{s.segLeanLeftLegKg} kg</div>
+                            <div>{bi('左下肢：', 'L. Leg: ')}{s.segLeanLeftLegKg} kg</div>
                           )}
                           {s.segLeanRightLegKg !== undefined && (
-                            <div>右下肢：{s.segLeanRightLegKg} kg</div>
+                            <div>{bi('右下肢：', 'R. Leg: ')}{s.segLeanRightLegKg} kg</div>
                           )}
-                          {s.chestCm && <div>胸圍：{s.chestCm} cm</div>}
-                          {s.armCm && <div>臂圍：{s.armCm} cm</div>}
-                          {s.waistCm && <div>腰圍：{s.waistCm} cm</div>}
-                          {s.thighCm && <div>腿圍：{s.thighCm} cm</div>}
+                          {s.chestCm && <div>{bi('胸圍：', 'Chest: ')}{s.chestCm} cm</div>}
+                          {s.armCm && <div>{bi('臂圍：', 'Arm: ')}{s.armCm} cm</div>}
+                          {s.waistCm && <div>{bi('腰圍：', 'Waist: ')}{s.waistCm} cm</div>}
+                          {s.thighCm && <div>{bi('腿圍：', 'Thigh: ')}{s.thighCm} cm</div>}
                           {s.note && (
                             <div className="col-span-2 sm:col-span-4 font-sans text-[var(--text-primary)]">
-                              備註：{s.note}
+                              {bi('備註：', 'Note: ')}
+                              {s.note}
                             </div>
                           )}
                         </div>
@@ -1556,7 +1720,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             setShowPastModal(false);
             setSubTab('heatmap');
             setPastSavedToast(
-              `已補登「${log.dayName}」！肌群恢復熱圖與近 7 日組數已立即更新。`
+              bi(
+                `已補登「${log.dayName}」！肌群恢復熱圖與近 7 日組數已立即更新。`,
+                `Backfilled "${log.dayName}"! Recovery heatmaps and 7-day sets updated.`
+              )
             );
             window.setTimeout(() => setPastSavedToast(null), 5000);
           }}
@@ -1572,10 +1739,16 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             setShowCardioModal(false);
             setSubTab('cardio');
             setPastSavedToast(
-              `已儲存「${CARDIO_PRESETS[saved.type].labelZh}」有氧紀錄（${Math.max(
-                1,
-                Math.round(saved.durationSec / 60)
-              )} 分鐘 · 約 ${saved.estimatedCalories} kcal）！`
+              bi(
+                `已儲存「${getCardioLabel(saved.type, lang)}」有氧紀錄（${Math.max(
+                  1,
+                  Math.round(saved.durationSec / 60)
+                )} 分鐘 · 約 ${saved.estimatedCalories} kcal）！`,
+                `Saved "${getCardioLabel(saved.type, lang)}" (${Math.max(
+                  1,
+                  Math.round(saved.durationSec / 60)
+                )} min · ~${saved.estimatedCalories} kcal)!`
+              )
             );
             window.setTimeout(() => setPastSavedToast(null), 5000);
           }}

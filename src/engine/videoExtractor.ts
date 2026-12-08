@@ -1,9 +1,11 @@
 import {
+  AppLanguage,
   Exercise,
   PostureIssueId,
   VideoWorkoutExercise,
 } from '../types';
 import { extractYoutubeId } from '../utils/metrics';
+import { isGeminiLocationUnsupportedError } from './inbody';
 
 export function formatTimestamp(sec?: number): string {
   if (sec === undefined || !Number.isFinite(sec) || sec < 0) return '';
@@ -178,8 +180,18 @@ function detectEquipment(
 
 function defaultProgressionTip(
   equipment: 'bodyweight' | 'dumbbell' | 'barbell',
-  matched?: Exercise
+  matched?: Exercise,
+  lang: AppLanguage = 'zh-TW'
 ): string {
+  if (lang === 'en') {
+    if (equipment === 'barbell') {
+      return 'Start with an empty or light barbell focusing on joint alignment; add weight only after hitting clean reps without compensation.';
+    }
+    if (equipment === 'dumbbell') {
+      return 'Start with light 1–3 kg dumbbells, nail mind-muscle connection, then bump load modestly every 1–2 weeks.';
+    }
+    return 'Master clean bodyweight reps and smooth breathing before holding light 1–2 kg dumbbells.';
+  }
   if (matched?.recommendedTipsZh) return matched.recommendedTipsZh;
   if (equipment === 'barbell') {
     return '先用空槓或輕配重專注標準關節角度，完成所有目標次數且無代償再小幅加重。';
@@ -192,7 +204,8 @@ function defaultProgressionTip(
 
 export function parseVideoWorkoutText(
   rawText: string,
-  allExercises: Exercise[]
+  allExercises: Exercise[],
+  lang: AppLanguage = 'zh-TW'
 ): VideoWorkoutExercise[] {
   const lines = rawText
     .split(/\r?\n/)
@@ -205,7 +218,6 @@ export function parseVideoWorkoutText(
   lines.forEach((origLine, idx) => {
     let line = origLine;
 
-    // Extract optional leading/embedded timestamp e.g. 00:45 or 1:02:10
     let timestampSec: number | undefined;
     const tsMatch = line.match(/(?:^|[\s([【])(\d{1,2}:[0-5]\d(?::[0-5]\d)?)(?:[\s)\]]*[-–—|:]\s*|\s+)/);
     if (tsMatch) {
@@ -213,14 +225,12 @@ export function parseVideoWorkoutText(
       line = line.replace(tsMatch[0], ' ').trim();
     }
 
-    // Remove list bullets / numbering prefixes
     line = line
       .replace(/^(?:第\s*\d+\s*[個組項節]|\d+[.)、:\s]+|[①②③④⑤⑥⑦⑧⑨⑩•\-*▪▶]+\s*)/, '')
       .trim();
 
     if (!line || SKIP_CHAPTER_REGEX.test(line)) return;
 
-    // Extract sets x reps or sets x seconds e.g. 3x12, 3組×45秒
     let sets = 2;
     let trackingMode: 'reps' | 'time' = 'reps';
     let targetReps: number | undefined;
@@ -272,7 +282,6 @@ export function parseVideoWorkoutText(
       }
     }
 
-    // Extract weight hint e.g. 2kg, 5 lb
     const weightMatch = line.match(/(\d+(?:\.\d+)?)\s*(kg|公斤|lb|磅)/i);
     if (weightMatch) {
       const val = Number(weightMatch[1]);
@@ -296,7 +305,7 @@ export function parseVideoWorkoutText(
 
     items.push({
       id: `vwe_${now}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
-      nameZh: cleanedName,
+      nameZh: lang === 'en' ? matched?.nameEn || cleanedName : cleanedName,
       nameEn: matched?.nameEn,
       matchedExerciseId: matched?.id,
       timestampSec,
@@ -306,9 +315,9 @@ export function parseVideoWorkoutText(
       targetDurationSec: trackingMode === 'time' ? targetDurationSec ?? 45 : undefined,
       equipment,
       suggestedWeightKg,
-      weightProgressionTipZh: defaultProgressionTip(equipment, matched),
-      formCueZh: matched?.formSteps.cueZh,
-      commonMistakeZh: matched?.commonErrors[0]?.mistakeZh,
+      weightProgressionTipZh: defaultProgressionTip(equipment, matched, lang),
+      formCueZh: lang === 'en' ? undefined : matched?.formSteps.cueZh,
+      commonMistakeZh: lang === 'en' ? undefined : matched?.commonErrors[0]?.mistakeZh,
     });
   });
 
@@ -338,25 +347,48 @@ interface GeminiVideoExtractionResponse {
 export async function extractWorkoutFromVideoWithGemini(
   videoUrl: string,
   apiKey: string,
-  allExercises: Exercise[]
+  allExercises: Exercise[],
+  lang: AppLanguage = 'zh-TW'
 ): Promise<{
   title?: string;
   postureTags: PostureIssueId[];
   exercises: VideoWorkoutExercise[];
 }> {
+  const isEn = lang === 'en';
   const cleanKey = apiKey.trim();
   if (!cleanKey) {
-    throw new Error('請先填寫你的 Gemini API Key（僅存於本機裝置）');
+    throw new Error(
+      isEn
+        ? 'Please enter your Gemini API Key first (stored strictly on this device).'
+        : '請先填寫你的 Gemini API Key（僅存於本機裝置）'
+    );
   }
 
   const { url: canonicalUrl, youtubeId } = normalizeVideoUrl(videoUrl);
   if (!youtubeId) {
     throw new Error(
-      'AI 直接看片功能僅支援公開的 YouTube 影片連結；其他平台影片請貼上簡介或動作清單進行免費解析！'
+      isEn
+        ? 'AI direct video parsing requires a public YouTube URL; for other platforms paste the description/chapters for free instant parsing.'
+        : 'AI 直接看片功能僅支援公開的 YouTube 影片連結；其他平台影片請貼上簡介或動作清單進行免費解析！'
     );
   }
 
-  const prompt = `請分析這支 YouTube 健身或體態矯正教學影片，列出裡面教學／跟練的所有動作清單（使用繁體中文，保留常用英文動作名於 nameEn）。
+  const prompt = isEn
+    ? `Analyze this YouTube posture or workout follow-along video and extract all exercises cleanly in English.
+For each exercise provide:
+1. nameZh: Concise English exercise name
+2. nameEn: Standard exercise name in English
+3. timestampSec: Starting timestamp in whole seconds (null if unclear)
+4. trackingMode: "time" for timed holds/stretches (e.g., 30s, 45s), otherwise "reps"
+5. sets: Recommended sets (integer 1–5; typically 1–2 per circuit)
+6. targetReps: Target reps when trackingMode is "reps", else null
+7. targetDurationSec: Target duration seconds when trackingMode is "time", else null
+8. equipment: "bodyweight", "dumbbell", or "barbell"
+9. formCueZh: 1 crisp key form cue in English
+10. commonMistakeZh: 1 common mistake warning in English (e.g., shrugging traps, low-back arch)
+11. weightProgressionTipZh: 1 short safe tip in English for progressing to light home dumbbells (1–5 kg) or barbell.
+Also tag applicable postureTags ("rounded_shoulders", "forward_head", "anterior_pelvic_tilt", "pelvic_asymmetry").`
+    : `請分析這支 YouTube 健身或體態矯正教學影片，列出裡面教學／跟練的所有動作清單（使用繁體中文，保留常用英文動作名於 nameEn）。
 對每個動作請盡可能整理：
 1. nameZh：動作名稱（繁體中文）
 2. nameEn：英文動作名（可選）
@@ -433,7 +465,16 @@ export async function extractWorkoutFromVideoWithGemini(
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Gemini 影片解析失敗 (${res.status})：${errText}`);
+    if (isGeminiLocationUnsupportedError(res.status, errText)) {
+      throw new Error(
+        isEn
+          ? 'Gemini API is not supported in your current region (e.g. Hong Kong). Switch to "No Key: Paste Chapters / List" or add exercises manually.'
+          : '目前所在地區（如香港）不支援 Gemini 雲端 API。請切換至「免金鑰：貼上簡介／時間軸」或點擊「+ 新增動作」手動加入！'
+      );
+    }
+    throw new Error(
+      isEn ? `Gemini video analysis failed (${res.status}): ${errText}` : `Gemini 影片解析失敗 (${res.status})：${errText}`
+    );
   }
 
   const data = (await res.json()) as {
@@ -455,7 +496,11 @@ export async function extractWorkoutFromVideoWithGemini(
     '';
 
   if (!rawJson.trim()) {
-    throw new Error('AI 未回傳動作清單，請確認影片為公開 YouTube 連結或改用貼上簡介解析。');
+    throw new Error(
+      isEn
+        ? 'AI returned no exercise list. Ensure the YouTube video is public or paste the description to parse freely.'
+        : 'AI 未回傳動作清單，請確認影片為公開 YouTube 連結或改用貼上簡介解析。'
+    );
   }
 
   const parsed = JSON.parse(rawJson) as GeminiVideoExtractionResponse;

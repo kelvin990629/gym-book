@@ -1,11 +1,18 @@
 import React, { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { EQUIPMENT_LABELS, RESISTANCE_LABELS } from '../data/exercises';
 import {
+  EQUIPMENT_LABELS,
+  getEquipmentLabel,
+  getResistanceLabel,
+  RESISTANCE_LABELS,
+} from '../data/exercises';
+import {
+  getMuscleGroupName,
+  getSubMuscleName,
   getSubMusclesByGroup,
-  MUSCLE_GROUPS,
   MUSCLE_GROUP_ORDER,
 } from '../data/muscles';
+import { useLanguage } from '../i18n';
 import {
   EquipmentType,
   Exercise,
@@ -25,6 +32,7 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
   onSave,
   onClose,
 }) => {
+  const { lang, bi } = useLanguage();
   const [nameZh, setNameZh] = useState(initial?.nameZh ?? '');
   const [nameEn, setNameEn] = useState(initial?.nameEn ?? '');
   const [groupId, setGroupId] = useState<MuscleGroupId>(initial?.groupId ?? 'chest');
@@ -71,16 +79,20 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nameZh.trim()) {
-      setErrorMsg('請填寫動作中文名稱');
+    if (!nameZh.trim() && !(lang === 'en' && nameEn.trim())) {
+      setErrorMsg(
+        bi('請填寫動作名稱', 'Please enter an exercise name.')
+      );
       return;
     }
 
+    const resolvedPrimaryName = nameZh.trim() || nameEn.trim();
+    const resolvedEnName = nameEn.trim() || resolvedPrimaryName;
     const id = initial?.id ?? `custom_${Date.now()}`;
     const exercise: Exercise = {
       id,
-      nameZh: nameZh.trim(),
-      nameEn: nameEn.trim() || nameZh.trim(),
+      nameZh: resolvedPrimaryName,
+      nameEn: resolvedEnName,
       groupId,
       primaryMuscles,
       secondaryMuscles: [],
@@ -98,34 +110,68 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
           .split('\n')
           .map((s) => s.trim())
           .filter(Boolean),
-        breathingZh: '發力向心吐氣、控制離心吸氣。',
-        cueZh: cueZh.trim() || '保持核心穩定與完整行程，控制離心2–3秒。',
+        breathingZh: bi(
+          '發力向心吐氣、控制離心吸氣。',
+          'Exhale on the concentric push/pull, inhale during the controlled eccentric.'
+        ),
+        cueZh:
+          cueZh.trim() ||
+          bi(
+            '保持核心穩定與完整行程，控制離心2–3秒。',
+            'Keep core braced with full range of motion and a 2-3s eccentric.'
+          ),
       },
       commonErrors: [
         {
-          mistakeZh: mistakeZh.trim() || '重量過重借力甩動、代償其他肌群',
-          whyBadZh: '減弱主攻肌群張力並增加關節壓力。',
+          mistakeZh:
+            mistakeZh.trim() ||
+            bi('重量過重借力甩動、代償其他肌群', 'Using momentum / ego-lifting'),
+          whyBadZh: bi(
+            '減弱主攻肌群張力並增加關節壓力。',
+            'Reduces target muscle tension and increases joint stress.'
+          ),
           riskLevel: 'medium',
-          fixZh: fixZh.trim() || '調輕重量至可穩控離心2秒再重新累進。',
+          fixZh:
+            fixZh.trim() ||
+            bi(
+              '調輕重量至可穩控離心2秒再重新累進。',
+              'Lower weight until you can control a 2s eccentric cleanly.'
+            ),
         },
         {
-          mistakeZh: '動作行程縮水只做半程',
-          whyBadZh: '錯過肌肉伸展端與縮短端的刺激區間。',
+          mistakeZh: bi('動作行程縮水只做半程', 'Cutting range of motion short'),
+          whyBadZh: bi(
+            '錯過肌肉伸展端與縮短端的刺激區間。',
+            'Misses key stretch-mediated hypertrophy tension.'
+          ),
           riskLevel: 'low',
-          fixZh: '全程控制達到穩定充分的伸展與收縮。',
+          fixZh: bi(
+            '全程控制達到穩定充分的伸展與收縮。',
+            'Move smoothly through full stretch and peak contraction.'
+          ),
         },
       ],
       substitutes: [],
-      youtubeQueryZh: `${nameZh.trim()} 正確姿勢 教學`,
-      youtubeQueryEn: `${nameEn.trim() || nameZh.trim()} proper form`,
+      youtubeQueryZh: `${resolvedPrimaryName} 正確姿勢 教學`,
+      youtubeQueryEn: `${resolvedEnName} proper form`,
       isCustom: true,
     };
 
     if (exercise.formSteps.setupZh.length === 0) {
-      exercise.formSteps.setupZh = ['調整椅墊與器材軸心對齊身體關節，保持軀幹穩定。'];
+      exercise.formSteps.setupZh = [
+        bi(
+          '調整椅墊與器材軸心對齊身體關節，保持軀幹穩定。',
+          'Align seat/machine pivot with your joint axis and brace your torso.'
+        ),
+      ];
     }
     if (exercise.formSteps.executionZh.length === 0) {
-      exercise.formSteps.executionZh = ['主攻肌群發力完成全行程收縮，頂端微停後慢速控制放回。'];
+      exercise.formSteps.executionZh = [
+        bi(
+          '主攻肌群發力完成全行程收縮，頂端微停後慢速控制放回。',
+          'Drive smoothly with the target muscle, pause at peak, then control the return.'
+        ),
+      ];
     }
 
     await onSave(exercise);
@@ -141,11 +187,16 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
         <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
           <div className="flex items-center gap-2 font-bold text-base">
             <Plus className="w-4 h-4 text-[var(--accent)]" />
-            <span>{initial ? '編輯自訂動作' : '新增自訂重訓動作'}</span>
+            <span>
+              {initial
+                ? bi('編輯自訂動作', 'Edit Custom Exercise')
+                : bi('新增自訂重訓動作', 'Add Custom Exercise')}
+            </span>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label={bi('關閉', 'Close')}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
           >
             <X className="w-5 h-5" />
@@ -162,25 +213,31 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="text-[var(--text-secondary)] block mb-1">
-                動作中文名稱 *
+                {lang === 'en' ? 'Primary Name *' : '動作中文名稱 *'}
               </label>
               <input
                 type="text"
                 value={nameZh}
                 onChange={(e) => setNameZh(e.target.value)}
-                placeholder="例：Panatta 上斜機械推胸"
+                placeholder={bi(
+                  '例：Panatta 上斜機械推胸',
+                  'e.g. Panatta Incline Chest Press'
+                )}
                 className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
               />
             </div>
             <div>
               <label className="text-[var(--text-secondary)] block mb-1">
-                英文名稱（選填）
+                {bi('英文名稱（選填）', 'English Display Name (Optional)')}
               </label>
               <input
                 type="text"
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
-                placeholder="例：Panatta Incline Chest Press"
+                placeholder={bi(
+                  '例：Panatta Incline Chest Press',
+                  'e.g. Panatta Incline Chest Press'
+                )}
                 className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
               />
             </div>
@@ -188,7 +245,9 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="text-[var(--text-secondary)] block mb-1">大肌群</label>
+              <label className="text-[var(--text-secondary)] block mb-1">
+                {bi('大肌群', 'Muscle Group')}
+              </label>
               <select
                 value={groupId}
                 onChange={(e) => handleGroupChange(e.target.value as MuscleGroupId)}
@@ -196,21 +255,23 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
               >
                 {MUSCLE_GROUP_ORDER.map((g) => (
                   <option key={g} value={g}>
-                    {MUSCLE_GROUPS[g].nameZh}
+                    {getMuscleGroupName(g, lang)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="text-[var(--text-secondary)] block mb-1">器材類型</label>
+              <label className="text-[var(--text-secondary)] block mb-1">
+                {bi('器材類型', 'Equipment Type')}
+              </label>
               <select
                 value={equipment}
                 onChange={(e) => setEquipment(e.target.value as EquipmentType)}
                 className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2"
               >
-                {Object.entries(EQUIPMENT_LABELS).map(([k, v]) => (
+                {Object.keys(EQUIPMENT_LABELS).map((k) => (
                   <option key={k} value={k}>
-                    {v}
+                    {getEquipmentLabel(k as EquipmentType, lang)}
                   </option>
                 ))}
               </select>
@@ -219,7 +280,7 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
 
           <div>
             <label className="text-[var(--text-secondary)] block mb-1.5">
-              主攻細部部位（可複選）
+              {bi('主攻細部部位（可複選）', 'Primary Target Sub-Muscles')}
             </label>
             <div className="flex flex-wrap gap-1.5">
               {subOptions.map((sm) => {
@@ -235,7 +296,7 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
                         : 'btn-ghost'
                     }`}
                   >
-                    {sm.nameZh}
+                    {getSubMuscleName(sm.id, lang)}
                   </button>
                 );
               })}
@@ -244,26 +305,30 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="text-[var(--text-secondary)] block mb-1">動作性質</label>
+              <label className="text-[var(--text-secondary)] block mb-1">
+                {bi('動作性質', 'Exercise Type')}
+              </label>
               <select
                 value={isCompound ? 'compound' : 'isolation'}
                 onChange={(e) => setIsCompound(e.target.value === 'compound')}
                 className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2"
               >
-                <option value="compound">複合多關節</option>
-                <option value="isolation">孤立單關節</option>
+                <option value="compound">{bi('複合多關節', 'Compound (Multi-Joint)')}</option>
+                <option value="isolation">{bi('孤立單關節', 'Isolation (Single-Joint)')}</option>
               </select>
             </div>
             <div>
-              <label className="text-[var(--text-secondary)] block mb-1">阻力曲線</label>
+              <label className="text-[var(--text-secondary)] block mb-1">
+                {bi('阻力曲線', 'Resistance Profile')}
+              </label>
               <select
                 value={resistanceProfile}
                 onChange={(e) => setResistanceProfile(e.target.value as ResistanceProfile)}
                 className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2"
               >
-                {Object.entries(RESISTANCE_LABELS).map(([k, v]) => (
+                {Object.keys(RESISTANCE_LABELS).map((k) => (
                   <option key={k} value={k}>
-                    {v}
+                    {getResistanceLabel(k as ResistanceProfile, lang)}
                   </option>
                 ))}
               </select>
@@ -272,39 +337,48 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
 
           <div>
             <label className="text-[var(--text-secondary)] block mb-1">
-              起勢設定步驟（每行一點）
+              {bi('起勢設定步驟（每行一點）', 'Setup Steps (1 per line)')}
             </label>
             <textarea
               rows={2}
               value={setupText}
               onChange={(e) => setSetupText(e.target.value)}
-              placeholder="例：座椅調第3格，握把對準上胸..."
+              placeholder={bi(
+                '例：座椅調第3格，握把對準上胸...',
+                'e.g. Set seat pin to 3, handles aligned with upper chest...'
+              )}
               className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
             />
           </div>
 
           <div>
             <label className="text-[var(--text-secondary)] block mb-1">
-              執行要領步驟（每行一點）
+              {bi('執行要領步驟（每行一點）', 'Execution Steps (1 per line)')}
             </label>
             <textarea
               rows={2}
               value={execText}
               onChange={(e) => setExecText(e.target.value)}
-              placeholder="例：沿固定弧線上推，離心控制3秒..."
+              placeholder={bi(
+                '例：沿固定弧線上推，離心控制3秒...',
+                'e.g. Press along the fixed arc, 3s controlled lowering...'
+              )}
               className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
             />
           </div>
 
           <div>
             <label className="text-[var(--text-secondary)] block mb-1">
-              核心發力口訣
+              {bi('核心發力口訣', 'Core Coaching Cue')}
             </label>
             <input
               type="text"
               value={cueZh}
               onChange={(e) => setCueZh(e.target.value)}
-              placeholder="例：沉肩鎖住肩胛骨貼背墊"
+              placeholder={bi(
+                '例：沉肩鎖住肩胛骨貼背墊',
+                'e.g. Lock shoulder blades down into the pad'
+              )}
               className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
             />
           </div>
@@ -312,25 +386,28 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="text-[var(--text-secondary)] block mb-1">
-                常見錯誤提醒
+                {bi('常見錯誤提醒', 'Common Mistake')}
               </label>
               <input
                 type="text"
                 value={mistakeZh}
                 onChange={(e) => setMistakeZh(e.target.value)}
-                placeholder="例：推出時聳肩圓肩"
+                placeholder={bi('例：推出時聳肩圓肩', 'e.g. Shrugging shoulders forward')}
                 className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
               />
             </div>
             <div>
               <label className="text-[var(--text-secondary)] block mb-1">
-                正確修正方法
+                {bi('正確修正方法', 'Form Fix')}
               </label>
               <input
                 type="text"
                 value={fixZh}
                 onChange={(e) => setFixZh(e.target.value)}
-                placeholder="例：肩胛壓實椅背、減少配重"
+                placeholder={bi(
+                  '例：肩胛壓實椅背、減少配重',
+                  'e.g. Depress scapulae and reduce weight'
+                )}
                 className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2"
               />
             </div>
@@ -339,10 +416,10 @@ export const CustomExerciseModal: React.FC<CustomExerciseModalProps> = ({
 
         <div className="p-4 border-t border-[var(--border-subtle)] flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl btn-ghost text-xs">
-            取消
+            {bi('取消', 'Cancel')}
           </button>
           <button type="submit" className="px-5 py-2 rounded-xl btn-accent text-xs">
-            儲存動作
+            {bi('儲存動作', 'Save Exercise')}
           </button>
         </div>
       </form>

@@ -1,6 +1,6 @@
-import { BodyStatEntry, CardioLog, Exercise, WorkoutLog } from '../types';
+import { AppLanguage, BodyStatEntry, CardioLog, Exercise, WorkoutLog } from '../types';
 import { triggerDownloadFile } from './backup';
-import { buildCardioSummaryDetails, CARDIO_PRESETS } from './cardio';
+import { buildCardioSummaryDetails, getCardioLabel } from './cardio';
 
 export interface AppleHealthWorkoutPayload {
   workoutType: string;
@@ -24,7 +24,6 @@ export function estimateStrengthCalories(
 ): number {
   const hours = Math.max(durationSec / 3600, 0.05);
   const weight = bodyWeightKg > 30 ? bodyWeightKg : 70;
-  // ~5.0 MET base for vigorous resistance training, slight boost for high set density
   const density = totalWorkingSets / Math.max(durationSec / 60, 10);
   const met = Math.min(6.2, Math.max(4.0, 4.5 + density * 1.1));
   return Math.round(met * weight * hours);
@@ -32,7 +31,8 @@ export function estimateStrengthCalories(
 
 export function buildAppleHealthPayload(
   log: WorkoutLog,
-  bodyWeightKg: number
+  bodyWeightKg: number,
+  lang: AppLanguage = 'zh-TW'
 ): AppleHealthWorkoutPayload {
   const durationMinutes = Math.max(1, Math.round(log.durationSec / 60));
   const kcal = estimateStrengthCalories(
@@ -50,31 +50,53 @@ export function buildAppleHealthPayload(
     totalVolumeKg: Math.round(log.totalVolumeKg),
     workingSets: log.totalWorkingSets,
     title: `GymBook · ${log.dayName}`,
-    summaryText: `GymBook 重訓記錄：${log.dayName}｜完成 ${log.totalWorkingSets} 正式組｜總容量 ${Math.round(
-      log.totalVolumeKg
-    )} kg｜時長 ${durationMinutes} 分鐘｜約消耗 ${kcal} kcal`,
+    summaryText:
+      lang === 'en'
+        ? `GymBook Strength: ${log.dayName} | ${log.totalWorkingSets} working sets | ${Math.round(
+            log.totalVolumeKg
+          )} kg volume | ${durationMinutes} min | ~${kcal} kcal`
+        : `GymBook 重訓記錄：${log.dayName}｜完成 ${log.totalWorkingSets} 正式組｜總容量 ${Math.round(
+            log.totalVolumeKg
+          )} kg｜時長 ${durationMinutes} 分鐘｜約消耗 ${kcal} kcal`,
   };
 }
 
-export function buildAppleCardioPayload(log: CardioLog): AppleHealthWorkoutPayload {
-  const preset = CARDIO_PRESETS[log.type];
+export function buildAppleCardioPayload(
+  log: CardioLog,
+  lang: AppLanguage = 'zh-TW'
+): AppleHealthWorkoutPayload {
+  const label = getCardioLabel(log.type, lang);
   const durationMinutes = Math.max(1, Math.round(log.durationSec / 60));
   const endedAt = log.startedAt + log.durationSec * 1000;
+  const activity =
+    log.type === 'treadmill_incline_walk'
+      ? 'Walking'
+      : log.type === 'stairmaster'
+      ? 'Stair Climbing'
+      : log.type === 'treadmill_run'
+      ? 'Running'
+      : log.type === 'elliptical'
+      ? 'Elliptical'
+      : log.type === 'stationary_bike'
+      ? 'Cycling'
+      : log.type === 'rowing_machine'
+      ? 'Rowing'
+      : 'Mixed Cardio';
+
   return {
-    workoutType: preset.appleHealthActivity,
+    workoutType: activity,
     startISO: new Date(log.startedAt).toISOString(),
     endISO: new Date(endedAt).toISOString(),
     durationMinutes,
     estimatedCaloriesKcal: log.estimatedCalories,
-    title: `GymBook 有氧 · ${preset.labelZh}`,
-    summaryText: `GymBook 有氧紀錄：${preset.labelZh}｜${buildCardioSummaryDetails(log)}`,
+    title: lang === 'en' ? `GymBook Cardio · ${label}` : `GymBook 有氧 · ${label}`,
+    summaryText:
+      lang === 'en'
+        ? `GymBook Cardio: ${label} | ${buildCardioSummaryDetails(log, 'en')}`
+        : `GymBook 有氧紀錄：${label}｜${buildCardioSummaryDetails(log, 'zh-TW')}`,
   };
 }
 
-/**
- * Copies workout JSON payload to clipboard and launches Apple Shortcuts URL scheme
- * so iOS / Apple Watch users can log workouts directly into Apple Health.
- */
 export async function syncWorkoutViaAppleShortcut(
   shortcutName: string,
   payload: AppleHealthWorkoutPayload
@@ -85,7 +107,7 @@ export async function syncWorkoutViaAppleShortcut(
       await navigator.clipboard.writeText(json);
     }
   } catch {
-    // Fallback ignored; URL text input can still pass text if needed
+    // Fallback ignored
   }
 
   const encodedName = encodeURIComponent(shortcutName.trim() || 'GymBook Log Workout');
@@ -101,20 +123,14 @@ export async function syncWorkoutViaAppleShortcut(
 
 export function exportWorkoutsToCsv(
   logs: WorkoutLog[],
-  exercisesMap: Record<string, Exercise>
+  exercisesMap: Record<string, Exercise>,
+  lang: AppLanguage = 'zh-TW'
 ): void {
-  const header = [
-    '日期',
-    '課表名稱',
-    '訓練日',
-    '動作中文',
-    '動作英文',
-    '組序',
-    '組別類型',
-    '重量(kg)',
-    '次數',
-    'RIR',
-  ].join(',');
+  const header = (
+    lang === 'en'
+      ? ['Date', 'Program', 'Day', 'Exercise (ZH)', 'Exercise (EN)', 'Set', 'Set Type', 'Weight (kg)', 'Reps', 'RIR']
+      : ['日期', '課表名稱', '訓練日', '動作中文', '動作英文', '組序', '組別類型', '重量(kg)', '次數', 'RIR']
+  ).join(',');
 
   const rows: string[] = [header];
   const sorted = [...logs].sort((a, b) => b.startedAt - a.startedAt);
@@ -149,26 +165,20 @@ export function exportWorkoutsToCsv(
   );
 }
 
-export function exportCardioLogsToCsv(logs: CardioLog[]): void {
-  const header = [
-    '日期時間',
-    '器材類型',
-    '時長(分鐘)',
-    '估算消耗(kcal)',
-    '坡度(%)',
-    '速度(km/h)',
-    '阻力等級',
-    '樓層數',
-    '距離(km)',
-    '平均心率(bpm)',
-    '重訓後燃脂',
-    '備註',
-  ].join(',');
+export function exportCardioLogsToCsv(
+  logs: CardioLog[],
+  lang: AppLanguage = 'zh-TW'
+): void {
+  const header = (
+    lang === 'en'
+      ? ['Date Time', 'Machine Type', 'Duration (min)', 'Est. Burn (kcal)', 'Incline (%)', 'Speed (km/h)', 'Level', 'Floors', 'Distance (km)', 'Avg HR (bpm)', 'Post-Workout', 'Notes']
+      : ['日期時間', '器材類型', '時長(分鐘)', '估算消耗(kcal)', '坡度(%)', '速度(km/h)', '阻力等級', '樓層數', '距離(km)', '平均心率(bpm)', '重訓後燃脂', '備註']
+  ).join(',');
 
   const sorted = [...logs].sort((a, b) => b.startedAt - a.startedAt);
   const rows = sorted.map((c) => {
     const dt = new Date(c.startedAt).toISOString().replace('T', ' ').slice(0, 16);
-    const label = CARDIO_PRESETS[c.type]?.labelZh ?? c.type;
+    const label = getCardioLabel(c.type, lang);
     return [
       dt,
       `"${label}"`,
@@ -180,7 +190,7 @@ export function exportCardioLogsToCsv(logs: CardioLog[]): void {
       c.floors ?? '',
       c.distanceKm ?? '',
       c.avgHeartRate ?? '',
-      c.postWorkout ? '是' : '否',
+      c.postWorkout ? (lang === 'en' ? 'Yes' : '是') : (lang === 'en' ? 'No' : '否'),
       `"${(c.note ?? '').replaceAll('"', '""')}"`,
     ].join(',');
   });
@@ -193,34 +203,15 @@ export function exportCardioLogsToCsv(logs: CardioLog[]): void {
   );
 }
 
-export function exportBodyStatsToCsv(stats: BodyStatEntry[]): void {
-  const header = [
-    '日期',
-    '來源',
-    '地點',
-    '身高(cm)',
-    '體重(kg)',
-    '骨骼肌重(kg)',
-    '體脂肪重(kg)',
-    '體脂率(%)',
-    'BMI',
-    'InBody分數',
-    '內臟脂肪等級',
-    '基礎代謝(kcal)',
-    '腰臀比',
-    '總水分(kg)',
-    'ECW/TBW',
-    '左上肢(kg)',
-    '右上肢(kg)',
-    '軀幹(kg)',
-    '左下肢(kg)',
-    '右下肢(kg)',
-    '胸圍(cm)',
-    '臂圍(cm)',
-    '腰圍(cm)',
-    '腿圍(cm)',
-    '備註',
-  ].join(',');
+export function exportBodyStatsToCsv(
+  stats: BodyStatEntry[],
+  lang: AppLanguage = 'zh-TW'
+): void {
+  const header = (
+    lang === 'en'
+      ? ['Date', 'Source', 'Location', 'Height (cm)', 'Weight (kg)', 'SMM (kg)', 'Body Fat Mass (kg)', 'Body Fat (%)', 'BMI', 'Score', 'Visceral Fat', 'BMR (kcal)', 'WHR', 'TBW (kg)', 'ECW/TBW', 'Left Arm (kg)', 'Right Arm (kg)', 'Trunk (kg)', 'Left Leg (kg)', 'Right Leg (kg)', 'Chest (cm)', 'Arm (cm)', 'Waist (cm)', 'Thigh (cm)', 'Notes']
+      : ['日期', '來源', '地點', '身高(cm)', '體重(kg)', '骨骼肌重(kg)', '體脂肪重(kg)', '體脂率(%)', 'BMI', 'InBody分數', '內臟脂肪等級', '基礎代謝(kcal)', '腰臀比', '總水分(kg)', 'ECW/TBW', '左上肢(kg)', '右上肢(kg)', '軀幹(kg)', '左下肢(kg)', '右下肢(kg)', '胸圍(cm)', '臂圍(cm)', '腰圍(cm)', '腿圍(cm)', '備註']
+  ).join(',');
   const sorted = [...stats].sort((a, b) => a.date.localeCompare(b.date));
   const rows = sorted.map((s) =>
     [

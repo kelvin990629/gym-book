@@ -1,4 +1,5 @@
 import {
+  AppLanguage,
   EquipmentType,
   Exercise,
   ExerciseDifficulty,
@@ -38,16 +39,39 @@ export const EQUIPMENT_LABELS: Record<EquipmentType, string> = {
   ez_bar: 'W槓／曲槓 EZ-Bar',
 };
 
+export const EQUIPMENT_LABELS_EN: Record<EquipmentType, string> = {
+  barbell: 'Barbell',
+  dumbbell: 'Dumbbell',
+  cable: 'Cable',
+  machine: 'Machine',
+  smith: 'Smith Machine',
+  bodyweight: 'Bodyweight',
+  kettlebell: 'Kettlebell',
+  ez_bar: 'EZ-Bar',
+};
+
 export const RESISTANCE_LABELS: Record<ResistanceProfile, string> = {
   stretched: '拉伸位極限張力',
   midrange: '中段全程穩定張力',
   shortened: '頂峰收縮最強張力',
 };
 
+export const RESISTANCE_LABELS_EN: Record<ResistanceProfile, string> = {
+  stretched: 'Stretched-Position Bias',
+  midrange: 'Midrange Tension Bias',
+  shortened: 'Shortened / Peak Squeeze Bias',
+};
+
 export const DIFFICULTY_LABELS: Record<ExerciseDifficulty, string> = {
   beginner: '入門友善',
   intermediate: '中階進階',
   advanced: '高階技術',
+};
+
+export const DIFFICULTY_LABELS_EN: Record<ExerciseDifficulty, string> = {
+  beginner: 'Beginner Friendly',
+  intermediate: 'Intermediate',
+  advanced: 'Advanced Skill',
 };
 
 export const SET_TYPE_LABELS: Record<
@@ -85,6 +109,39 @@ export const SET_TYPE_LABELS: Record<
     badgeClass: 'bg-[var(--danger-soft)] text-[var(--danger)] border-[var(--danger)]/30',
   },
 };
+
+export const SET_TYPE_LABELS_EN: Record<SetType, { short: string; name: string }> = {
+  warmup: { short: 'W', name: 'Warm-up' },
+  working: { short: 'WK', name: 'Working' },
+  dropset: { short: 'D', name: 'Drop Set' },
+  superset: { short: 'S', name: 'Superset' },
+  rest_pause: { short: 'RP', name: 'Rest-Pause' },
+  failure: { short: 'F', name: 'To Failure' },
+};
+
+export function getEquipmentLabel(eq: EquipmentType, lang: AppLanguage): string {
+  return lang === 'en' ? EQUIPMENT_LABELS_EN[eq] : EQUIPMENT_LABELS[eq];
+}
+
+export function getResistanceLabel(r: ResistanceProfile, lang: AppLanguage): string {
+  return lang === 'en' ? RESISTANCE_LABELS_EN[r] : RESISTANCE_LABELS[r];
+}
+
+export function getDifficultyLabel(d: ExerciseDifficulty, lang: AppLanguage): string {
+  return lang === 'en' ? DIFFICULTY_LABELS_EN[d] : DIFFICULTY_LABELS[d];
+}
+
+export function getSetTypeInfo(
+  st: SetType,
+  lang: AppLanguage
+): { short: string; name: string; badgeClass: string } {
+  const base = SET_TYPE_LABELS[st];
+  if (lang === 'en') {
+    const en = SET_TYPE_LABELS_EN[st];
+    return { short: en.short, name: en.name, badgeClass: base.badgeClass };
+  }
+  return { short: base.short, name: base.nameZh, badgeClass: base.badgeClass };
+}
 
 export function getFreeDbImageUrls(freeDbId?: string): [string, string] | null {
   if (!freeDbId) return null;

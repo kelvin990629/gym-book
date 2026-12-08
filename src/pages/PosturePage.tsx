@@ -20,12 +20,13 @@ import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
 import { VideoFollowAlongModal } from '../components/VideoFollowAlongModal';
 import { VideoImportModal } from '../components/VideoImportModal';
 import {
-  HOME_PROGRESSION_LADDERS,
-  HOME_WEIGHT_STARTER_GUIDE,
-  POSTURE_ISSUE_LABELS,
-  POSTURE_ISSUES,
+  getLocalizedHomeStarterGuide,
+  getLocalizedPostureIssues,
+  getLocalizedProgressionLadders,
+  getPostureIssueLabel,
 } from '../data/postureGuides';
 import { db } from '../db/database';
+import { getExerciseSubtitle, getExerciseTitle, useLanguage } from '../i18n';
 import {
   AppTab,
   Exercise,
@@ -67,6 +68,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
   onStartDayWorkout,
   onNavigate,
 }) => {
+  const { lang, locale, bi } = useLanguage();
   const [subTab, setSubTab] = useState<PostureSubTab>('videos');
   const [selectedIssueId, setSelectedIssueId] =
     useState<PostureIssueId>('rounded_shoulders');
@@ -86,10 +88,16 @@ export const PosturePage: React.FC<PosturePageProps> = ({
   const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  const postureIssues = useMemo(() => getLocalizedPostureIssues(lang), [lang]);
+  const progressionLadders = useMemo(
+    () => getLocalizedProgressionLadders(lang),
+    [lang]
+  );
+  const starterGuide = useMemo(() => getLocalizedHomeStarterGuide(lang), [lang]);
+
   const selectedIssue = useMemo(
-    () =>
-      POSTURE_ISSUES.find((i) => i.id === selectedIssueId) ?? POSTURE_ISSUES[0],
-    [selectedIssueId]
+    () => postureIssues.find((i) => i.id === selectedIssueId) ?? postureIssues[0],
+    [postureIssues, selectedIssueId]
   );
 
   const weightedLogCount = useMemo(
@@ -100,6 +108,12 @@ export const PosturePage: React.FC<PosturePageProps> = ({
   const showToast = (msg: string) => {
     setToastMsg(msg);
     window.setTimeout(() => setToastMsg(null), 4000);
+  };
+
+  const eqLabelShort = (eq: 'bodyweight' | 'dumbbell' | 'barbell') => {
+    if (eq === 'bodyweight') return bi('徒手', 'Bodyweight');
+    if (eq === 'dumbbell') return bi('啞鈴', 'Dumbbell');
+    return bi('槓鈴', 'Barbell');
   };
 
   const handleConvertVideoToRoutine = async (vw: VideoWorkout) => {
@@ -123,19 +137,47 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           difficulty: 'beginner',
           movementPattern: 'external_rotation',
           formSteps: {
-            setupZh: ['參照原影片教學準備站姿／仰臥起始姿勢。'],
-            executionZh: [
-              item.formCueZh || '控制速度完成目標動作，避免聳肩或下腰代償。',
+            setupZh: [
+              bi(
+                '參照原影片教學準備站姿／仰臥起始姿勢。',
+                'Set up your standing or supine start position per the source video.'
+              ),
             ],
-            breathingZh: '發力時慢吐氣、回放時吸氣。',
-            cueZh: item.formCueZh || '保持脊椎中立與肩頸放鬆。',
+            executionZh: [
+              item.formCueZh ||
+                bi(
+                  '控制速度完成目標動作，避免聳肩或下腰代償。',
+                  'Move with steady control, avoiding shoulder shrugs or lower-back arch.'
+                ),
+            ],
+            breathingZh: bi(
+              '發力時慢吐氣、回放時吸氣。',
+              'Exhale slowly during effort, inhale on release.'
+            ),
+            cueZh:
+              item.formCueZh ||
+              bi(
+                '保持脊椎中立與肩頸放鬆。',
+                'Maintain neutral spine and keep neck/traps relaxed.'
+              ),
           },
           commonErrors: [
             {
-              mistakeZh: item.commonMistakeZh || '速度過快或使用過大重量導致代償',
-              whyBadZh: '目標肌群刺激減少且肩頸／腰部緊繃。',
+              mistakeZh:
+                item.commonMistakeZh ||
+                bi(
+                  '速度過快或使用過大重量導致代償',
+                  'Rushing reps or overloading causing compensation'
+                ),
+              whyBadZh: bi(
+                '目標肌群刺激減少且肩頸／腰部緊繃。',
+                'Reduces target muscle activation and tightens neck/lower back.'
+              ),
               riskLevel: 'medium',
-              fixZh: '減慢動作節奏或改回較輕重量／純徒手。',
+              fixZh: bi(
+                '減慢動作節奏或改回較輕重量／純徒手。',
+                'Slow the tempo or drop back to lighter dumbbells / bodyweight.'
+              ),
             },
           ],
           substitutes: [],
@@ -161,7 +203,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
         defaultSetType: 'working' as const,
         note:
           item.trackingMode === 'time'
-            ? `影片計時秒數 (${targetRep}s)`
+            ? bi(`影片計時秒數 (${targetRep}s)`, `Timed video hold (${targetRep}s)`)
             : item.weightProgressionTipZh,
       };
     });
@@ -172,8 +214,11 @@ export const PosturePage: React.FC<PosturePageProps> = ({
 
     const routine: Routine = {
       id: `routine_vw_${now}`,
-      name: `影片轉存 · ${vw.title}`,
-      descriptionZh: `由線上跟練影片轉換（原網址：${vw.videoUrl}），支援在課表調整組數並用「即時紀錄」追蹤啞鈴／槓鈴加重！`,
+      name: `${bi('影片轉存', 'Video Routine')} · ${vw.title}`,
+      descriptionZh: bi(
+        `由線上跟練影片轉換（原網址：${vw.videoUrl}），支援在課表調整組數並用「即時紀錄」追蹤啞鈴／槓鈴加重！`,
+        `Converted from follow-along video (${vw.videoUrl}). Adjust sets or track dumbbell/barbell overload in Live Workout!`
+      ),
       goal: 'hypertrophy',
       daysPerWeek: 1,
       isTemplate: false,
@@ -183,22 +228,28 @@ export const PosturePage: React.FC<PosturePageProps> = ({
         {
           id: `day_vw_${now}`,
           name: vw.title,
-          focusZh: '影片跟練轉存課表',
+          focusZh: bi('影片跟練轉存課表', 'Imported Video Routine'),
           exercises: items,
         },
       ],
     };
 
     await db.routines.put(routine);
-    showToast(`已將「${vw.title}」轉存為正式課表！可到「課表規劃」開始紀錄。`);
+    showToast(
+      bi(
+        `已將「${vw.title}」轉存為正式課表！可到「課表規劃」開始紀錄。`,
+        `Converted "${vw.title}" to a saved routine in Planner!`
+      )
+    );
   };
 
   const handleLaunchPostureRoutine = async (issue = selectedIssue) => {
     const now = Date.now();
+    const issueLabel = getPostureIssueLabel(issue.id, lang);
     const day: RoutineDay = {
       id: `posture_day_${issue.id}`,
-      name: `體態矯正 · ${POSTURE_ISSUE_LABELS[issue.id]}`,
-      focusZh: issue.subtitleZh,
+      name: `${bi('體態矯正', 'Posture Rehab')} · ${issueLabel}`,
+      focusZh: issue.subtitle,
       exercises: issue.recommendedItems.map((it, idx) => ({
         id: `pi_${now}_${idx}`,
         exerciseId: it.exerciseId,
@@ -208,14 +259,17 @@ export const PosturePage: React.FC<PosturePageProps> = ({
         targetRir: 2,
         restSec: it.restSec,
         defaultSetType: 'working',
-        note: it.noteZh,
+        note: it.note,
       })),
     };
 
     const virtualRoutine: Routine = {
       id: `virtual_posture_${issue.id}`,
-      name: `每日體態矯正 (${issue.dailyMinutes}分鐘)`,
-      descriptionZh: issue.subtitleZh,
+      name: bi(
+        `每日體態矯正 (${issue.dailyMinutes}分鐘)`,
+        `Daily Posture Session (${issue.dailyMinutes} min)`
+      ),
+      descriptionZh: issue.subtitle,
       goal: 'hypertrophy',
       daysPerWeek: 3,
       days: [day],
@@ -232,10 +286,13 @@ export const PosturePage: React.FC<PosturePageProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            體態矯正與線上影片跟練室
+            {bi('體態矯正與線上影片跟練室', 'Posture Studio & Video Follow-Along')}
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            貼上 YouTube 跟練影片自動拆解動作清單、即時跟練計時，並無痛追蹤從「徒手」到「居家啞鈴／槓鈴」的每一次加重成長
+            {bi(
+              '貼上 YouTube 跟練影片自動拆解動作清單、即時跟練計時，並無痛追蹤從「徒手」到「居家啞鈴／槓鈴」的每一次加重成長',
+              'Import workout video links to extract checklists & timers, and track progression from bodyweight to home dumbbells & barbells'
+            )}
           </p>
         </div>
         <button
@@ -244,7 +301,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           className="px-3.5 py-2.5 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4" />
-          <span>匯入跟練影片</span>
+          <span>{bi('匯入跟練影片', 'Import Video')}</span>
         </button>
       </div>
 
@@ -256,7 +313,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
             onClick={() => onNavigate('planner')}
             className="font-bold underline shrink-0"
           >
-            前往課表規劃
+            {bi('前往課表規劃', 'Open Planner')}
           </button>
         </div>
       )}
@@ -273,7 +330,9 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           }`}
         >
           <Film className="w-3.5 h-3.5" />
-          <span>影片跟練 ({videoWorkouts.length})</span>
+          <span>
+            {bi(`影片跟練 (${videoWorkouts.length})`, `Videos (${videoWorkouts.length})`)}
+          </span>
         </button>
         <button
           type="button"
@@ -285,7 +344,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           }`}
         >
           <HeartHandshake className="w-3.5 h-3.5" />
-          <span>體態矯正專區</span>
+          <span>{bi('體態矯正專區', 'Posture Rehab')}</span>
         </button>
         <button
           type="button"
@@ -297,7 +356,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           }`}
         >
           <Dumbbell className="w-3.5 h-3.5" />
-          <span>徒手→啞鈴槓鈴</span>
+          <span>{bi('徒手→啞鈴槓鈴', 'Home Weights')}</span>
         </button>
       </div>
 
@@ -307,7 +366,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           <div className="grid grid-cols-3 gap-2.5">
             <div className="surface-card p-3">
               <div className="text-[11px] text-[var(--text-secondary)]">
-                已匯入影片課表
+                {bi('已匯入影片課表', 'Saved Video Routines')}
               </div>
               <div className="font-mono-num text-xl font-bold mt-0.5">
                 {videoWorkouts.length}
@@ -315,18 +374,18 @@ export const PosturePage: React.FC<PosturePageProps> = ({
             </div>
             <div className="surface-card p-3">
               <div className="text-[11px] text-[var(--text-secondary)]">
-                累計跟練打卡
+                {bi('累計跟練打卡', 'Sessions Logged')}
               </div>
               <div className="font-mono-num text-xl font-bold mt-0.5">
-                {videoLogs.length} 次
+                {videoLogs.length} {bi('次', '')}
               </div>
             </div>
             <div className="surface-card p-3">
               <div className="text-[11px] text-[var(--text-secondary)]">
-                加負重進階場次
+                {bi('加負重進階場次', 'Weighted Sessions')}
               </div>
               <div className="font-mono-num text-xl font-bold mt-0.5 text-[var(--accent)]">
-                {weightedLogCount} 次
+                {weightedLogCount} {bi('次', '')}
               </div>
             </div>
           </div>
@@ -338,10 +397,16 @@ export const PosturePage: React.FC<PosturePageProps> = ({
               </div>
               <div className="space-y-1 max-w-md mx-auto">
                 <h2 className="font-bold text-base">
-                  把喜歡的線上跟練影片存進專屬訓練表！
+                  {bi(
+                    '把喜歡的線上跟練影片存進專屬訓練表！',
+                    'Save Your Favorite Online Follow-Along Videos!'
+                  )}
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  只要貼上 YouTube 影片網址＋影片簡介時間軸（或用 Gemini AI 自動看片整理），系統就會拆出動作清單與時間點跳轉、內建秒數倒數計時，還能讓她在每個動作隨時紀錄「徒手 → 1–5kg 啞鈴 → 槓鈴」的進步重量！
+                  {bi(
+                    '只要貼上 YouTube 影片網址＋影片簡介時間軸（免 API Key 即時解析），系統就會拆出動作清單與時間點跳轉、內建秒數倒數計時，還能讓她在每個動作隨時紀錄「徒手 → 1–5kg 啞鈴 → 槓鈴」的進步重量！',
+                    'Paste any YouTube URL and its description chapters (zero API keys needed) to build an interactive checklist with timestamps, hold timers, and progression tracking from bodyweight to dumbbells & barbells.'
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -351,14 +416,14 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                   className="px-4 py-2.5 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>立刻匯入第一支跟練影片</span>
+                  <span>{bi('立刻匯入第一支跟練影片', 'Import Your First Video')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSubTab('posture')}
                   className="px-4 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
                 >
-                  先瀏覽內建體態矯正課表
+                  {bi('先瀏覽內建體態矯正課表', 'Browse Posture Rehab Guides')}
                 </button>
               </div>
             </div>
@@ -402,11 +467,12 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                             </div>
                           )}
                           <div className="text-[11px] text-[var(--text-muted)]">
-                            {vw.exercises.length} 個動作 · 跟練 {logsForVw.length} 次
+                            {vw.exercises.length} {bi('個動作', 'exercises')} ·{' '}
+                            {bi('跟練', 'Done')} {logsForVw.length} {bi('次', 'x')}
                             {lastLog
-                              ? ` · 上次 ${new Date(
+                              ? ` · ${bi('上次', 'Last')} ${new Date(
                                   lastLog.completedAt
-                                ).toLocaleDateString('zh-TW')}`
+                                ).toLocaleDateString(locale)}`
                               : ''}
                           </div>
                         </div>
@@ -418,7 +484,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                             key={tag}
                             className="px-2 py-0.5 rounded bg-[var(--info-soft)] text-[var(--info)] text-[10px] font-semibold"
                           >
-                            {POSTURE_ISSUE_LABELS[tag]}
+                            {getPostureIssueLabel(tag, lang)}
                           </span>
                         ))}
                         {eqSet.map((eq) => (
@@ -426,11 +492,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                             key={eq}
                             className="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[10px]"
                           >
-                            {eq === 'bodyweight'
-                              ? '徒手'
-                              : eq === 'dumbbell'
-                              ? '啞鈴'
-                              : '槓鈴'}
+                            {eqLabelShort(eq)}
                           </span>
                         ))}
                       </div>
@@ -443,23 +505,26 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                         className="flex-1 py-2 px-3 rounded-xl btn-accent text-xs font-bold inline-flex items-center justify-center gap-1"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" />
-                        <span>開始跟練</span>
+                        <span>{bi('開始跟練', 'Start Follow-Along')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleConvertVideoToRoutine(vw)}
                         className="px-2.5 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
-                        title="轉存為一般課表，方便在課表規劃調整與用正式訓練器紀錄"
+                        title={bi(
+                          '轉存為一般課表，方便在課表規劃調整與用正式訓練器紀錄',
+                          'Save as a Planner routine'
+                        )}
                       >
                         <CalendarPlus className="w-3.5 h-3.5 text-[var(--info)]" />
-                        <span>轉存課表</span>
+                        <span>{bi('轉存課表', 'To Planner')}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => setImportModalTarget(vw)}
                         className="p-2 rounded-xl btn-ghost"
-                        title="編輯影片動作"
-                        aria-label="編輯影片動作"
+                        title={bi('編輯影片動作', 'Edit video')}
+                        aria-label={bi('編輯影片動作', 'Edit video')}
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -467,8 +532,8 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                         type="button"
                         onClick={() => setConfirmDeleteVideo(vw)}
                         className="p-2 rounded-xl btn-ghost text-[var(--danger)]"
-                        title="刪除影片課表"
-                        aria-label="刪除影片課表"
+                        title={bi('刪除影片課表', 'Delete video')}
+                        aria-label={bi('刪除影片課表', 'Delete video')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -482,7 +547,9 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           {/* Video Workout Logs History */}
           {videoLogs.length > 0 && (
             <div className="surface-card p-4 space-y-3">
-              <h2 className="font-bold text-sm">最近影片跟練紀錄與重量進階軌跡</h2>
+              <h2 className="font-bold text-sm">
+                {bi('最近影片跟練紀錄與重量進階軌跡', 'Recent Video Sessions & Resistance Log')}
+              </h2>
               <div className="space-y-2">
                 {videoLogs.slice(0, 10).map((log) => {
                   const open = expandedLogId === log.id;
@@ -499,14 +566,17 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                               <span>{log.videoTitle}</span>
                               {log.usedAddedWeight && (
                                 <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-bold">
-                                  有加負重
+                                  {bi('有加負重', 'Added Load')}
                                 </span>
                               )}
                             </div>
                             <div className="text-[11px] text-[var(--text-secondary)]">
-                              {new Date(log.completedAt).toLocaleString('zh-TW')} ·{' '}
-                              {formatDuration(log.durationSec)} · 完成{' '}
-                              {log.totalCompletedSets} 組
+                              {new Date(log.completedAt).toLocaleString(locale)} ·{' '}
+                              {formatDuration(log.durationSec)} ·{' '}
+                              {bi(
+                                `完成 ${log.totalCompletedSets} 組`,
+                                `${log.totalCompletedSets} sets done`
+                              )}
                             </div>
                           </div>
                           {open ? (
@@ -520,8 +590,8 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                           type="button"
                           onClick={() => setConfirmDeleteLogId(log.id)}
                           className="p-1.5 rounded-lg btn-ghost text-[var(--danger)] shrink-0"
-                          title="刪除跟練紀錄"
-                          aria-label="刪除跟練紀錄"
+                          title={bi('刪除跟練紀錄', 'Delete session log')}
+                          aria-label={bi('刪除跟練紀錄', 'Delete session log')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -531,25 +601,24 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                         <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5 text-[11px]">
                           {log.note && (
                             <p className="text-[var(--info)] bg-[var(--bg-surface)] px-2.5 py-1.5 rounded-lg">
-                              心得：{log.note}
+                              {bi('心得：', 'Note: ')}
+                              {log.note}
                             </p>
                           )}
                           {log.exercises.map((ex) => {
                             const done = ex.sets.filter((s) => s.completed);
                             if (done.length === 0) return null;
+                            const matchedDef = ex.matchedExerciseId
+                              ? allExercisesMap[ex.matchedExerciseId]
+                              : undefined;
                             return (
                               <div
                                 key={ex.exerciseItemId}
                                 className="flex flex-wrap items-baseline justify-between gap-2 bg-[var(--bg-surface)] px-2.5 py-1.5 rounded-lg"
                               >
                                 <span className="font-semibold">
-                                  {ex.nameZh} (
-                                  {ex.equipment === 'bodyweight'
-                                    ? '徒手'
-                                    : ex.equipment === 'dumbbell'
-                                    ? '啞鈴'
-                                    : '槓鈴'}
-                                  )
+                                  {matchedDef ? getExerciseTitle(matchedDef, lang) : ex.nameZh} (
+                                  {eqLabelShort(ex.equipment)})
                                 </span>
                                 <span className="font-mono-num text-[var(--text-secondary)]">
                                   {done
@@ -560,11 +629,11 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                                               s.weightKg,
                                               profile.weightUnit
                                             )}${profile.weightUnit}×`
-                                          : '徒手 ';
+                                          : `${bi('徒手 ', 'BW ')}`;
                                       const vStr =
                                         s.durationSec !== undefined
-                                          ? `${s.durationSec}秒`
-                                          : `${s.reps ?? 12}下`;
+                                          ? `${s.durationSec}s`
+                                          : `${s.reps ?? 12} ${bi('下', 'reps')}`;
                                       return `${wStr}${vStr}`;
                                     })
                                     .join(' · ')}
@@ -587,7 +656,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
       {subTab === 'posture' && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            {POSTURE_ISSUES.map((issue) => {
+            {postureIssues.map((issue) => {
               const active = issue.id === selectedIssue.id;
               return (
                 <button
@@ -601,13 +670,16 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                   }`}
                 >
                   <div className="font-bold text-xs sm:text-sm">
-                    {POSTURE_ISSUE_LABELS[issue.id]}
+                    {getPostureIssueLabel(issue.id, lang)}
                   </div>
                   <div className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
-                    {issue.subtitleZh}
+                    {issue.subtitle}
                   </div>
                   <div className="text-[10px] font-mono-num text-[var(--accent)] mt-1.5 font-semibold">
-                    約 {issue.dailyMinutes} 分鐘日常處方
+                    {bi(
+                      `約 ${issue.dailyMinutes} 分鐘日常處方`,
+                      `~${issue.dailyMinutes} min daily routine`
+                    )}
                   </div>
                 </button>
               );
@@ -618,10 +690,10 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           <div className="surface-card p-4 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="space-y-1 flex-1 min-w-[220px]">
-                <h2 className="font-bold text-base">{selectedIssue.titleZh}</h2>
+                <h2 className="font-bold text-base">{selectedIssue.title}</h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  <strong>自我快速檢測：</strong>
-                  {selectedIssue.selfCheckZh}
+                  <strong>{bi('自我快速檢測：', 'Quick Self-Check: ')}</strong>
+                  {selectedIssue.selfCheck}
                 </p>
               </div>
               <button
@@ -630,28 +702,35 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 className="px-4 py-2.5 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>一鍵開始此體態訓練</span>
+                <span>{bi('一鍵開始此體態訓練', 'Start Posture Routine')}</span>
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-xl bg-[var(--warn-soft)] border border-[var(--warn)]/30 p-3 space-y-1">
-                <div className="font-bold text-[var(--warn)]">需要放鬆／伸展的緊繃肌群</div>
+                <div className="font-bold text-[var(--warn)]">
+                  {bi('需要放鬆／伸展的緊繃肌群', 'Tight Muscles to Stretch / Release')}
+                </div>
                 <p className="text-[var(--text-primary)] leading-relaxed">
-                  {selectedIssue.tightMusclesZh}
+                  {selectedIssue.tightMuscles}
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--ok-soft)] border border-[var(--ok)]/30 p-3 space-y-1">
-                <div className="font-bold text-[var(--ok)]">需要喚醒／強化的無力肌群</div>
+                <div className="font-bold text-[var(--ok)]">
+                  {bi('需要喚醒／強化的無力肌群', 'Weak Muscles to Strengthen')}
+                </div>
                 <p className="text-[var(--text-primary)] leading-relaxed">
-                  {selectedIssue.weakMusclesZh}
+                  {selectedIssue.weakMuscles}
                 </p>
               </div>
             </div>
 
             <div className="space-y-2">
               <div className="font-bold text-xs text-[var(--text-secondary)]">
-                精選矯正處方動作（點擊卡片可查看圖解、呼吸與常見代償修正）
+                {bi(
+                  '精選矯正處方動作（點擊卡片可查看圖解、呼吸與常見代償修正）',
+                  'Prescribed Corrective Drills (Tap any exercise for form cues & common mistake fixes)'
+                )}
               </div>
               <div className="space-y-2">
                 {selectedIssue.recommendedItems.map((it, idx) => {
@@ -672,20 +751,20 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                               #{idx + 1}
                             </span>
                             <span className="font-bold text-sm truncate">
-                              {ex.nameZh}
+                              {getExerciseTitle(ex, lang)}
                             </span>
                           </div>
                           <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                            {it.noteZh}
+                            {it.note}
                           </div>
                         </div>
                       </div>
                       <div className="text-right font-mono-num text-xs shrink-0">
                         <div className="font-bold text-[var(--accent)]">
-                          {it.sets} 組 × {it.repMin}-{it.repMax}
+                          {it.sets} {bi('組', 'x')} × {it.repMin}-{it.repMax}
                         </div>
                         <div className="text-[10px] text-[var(--text-muted)]">
-                          休 {it.restSec}s
+                          {bi('休', 'Rest')} {it.restSec}s
                         </div>
                       </div>
                     </button>
@@ -704,48 +783,50 @@ export const PosturePage: React.FC<PosturePageProps> = ({
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="font-bold text-sm text-[var(--info)] flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4" />
-                <span>{HOME_WEIGHT_STARTER_GUIDE.titleZh}</span>
+                <span>{starterGuide.title}</span>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('planner')}
                 className="px-3 py-1.5 rounded-lg btn-accent text-xs font-bold inline-flex items-center gap-1"
               >
-                <span>查看完整 2 套居家課表範本</span>
+                <span>
+                  {bi('查看完整 2 套居家課表範本', 'View Full Home Routine Templates')}
+                </span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
             <ul className="space-y-1.5 leading-relaxed text-[var(--text-primary)]">
-              {HOME_WEIGHT_STARTER_GUIDE.tipsZh.map((tip, i) => (
+              {starterGuide.tips.map((tip, i) => (
                 <li key={i}>{tip}</li>
               ))}
             </ul>
           </div>
 
           <div className="space-y-3">
-            {HOME_PROGRESSION_LADDERS.map((ladder) => {
+            {progressionLadders.map((ladder) => {
               const bwEx = allExercisesMap[ladder.bodyweightId];
               const dbEx = allExercisesMap[ladder.dumbbellId];
               const bbEx = allExercisesMap[ladder.barbellId];
 
               const stages = [
                 {
-                  badge: 'Lv.1 徒手打底',
+                  badge: bi('Lv.1 徒手打底', 'Lv.1 Bodyweight Base'),
                   badgeCls: 'bg-[var(--ok-soft)] text-[var(--ok)]',
                   ex: bwEx,
-                  note: ladder.bodyweightNoteZh,
+                  note: ladder.bodyweightNote,
                 },
                 {
-                  badge: 'Lv.2 居家啞鈴',
+                  badge: bi('Lv.2 居家啞鈴', 'Lv.2 Home Dumbbell'),
                   badgeCls: 'bg-[var(--info-soft)] text-[var(--info)]',
                   ex: dbEx,
-                  note: ladder.dumbbellNoteZh,
+                  note: ladder.dumbbellNote,
                 },
                 {
-                  badge: 'Lv.3 居家槓鈴',
+                  badge: bi('Lv.3 居家槓鈴', 'Lv.3 Home Barbell'),
                   badgeCls: 'bg-[var(--accent-soft)] text-[var(--accent)]',
                   ex: bbEx,
-                  note: ladder.barbellNoteZh,
+                  note: ladder.barbellNote,
                 },
               ];
 
@@ -753,16 +834,18 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 <div key={ladder.id} className="surface-card p-4 space-y-3">
                   <div>
                     <h3 className="font-bold text-sm sm:text-base">
-                      {ladder.titleZh}
+                      {ladder.title}
                     </h3>
                     <p className="text-[11px] text-[var(--text-secondary)]">
-                      體態核心目的：{ladder.focusPostureZh}
+                      {bi('體態核心目的：', 'Postural Focus: ')}
+                      {ladder.focusPosture}
                     </p>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                     {stages.map((st) => {
                       if (!st.ex) return null;
+                      const stSub = getExerciseSubtitle(st.ex, lang);
                       return (
                         <button
                           key={`${ladder.id}_${st.badge}`}
@@ -780,11 +863,13 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                               <ExerciseThumbnail exercise={st.ex} size="sm" />
                               <div className="min-w-0">
                                 <div className="font-bold text-xs leading-snug">
-                                  {st.ex.nameZh}
+                                  {getExerciseTitle(st.ex, lang)}
                                 </div>
-                                <div className="text-[10px] text-[var(--text-secondary)] truncate">
-                                  {st.ex.nameEn}
-                                </div>
+                                {stSub && (
+                                  <div className="text-[10px] text-[var(--text-secondary)] truncate">
+                                    {stSub}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -811,7 +896,12 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           profile={profile}
           onSaved={() => {
             setImportModalTarget(null);
-            showToast('已儲存線上影片跟練課表！隨時按「開始跟練」打卡紀錄。');
+            showToast(
+              bi(
+                '已儲存線上影片跟練課表！隨時按「開始跟練」打卡紀錄。',
+                'Saved online video routine! Tap Start Follow-Along anytime.'
+              )
+            );
           }}
           onClose={() => setImportModalTarget(null)}
         />
@@ -828,7 +918,10 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           onSavedLog={(savedLog) => {
             setActiveVideoWorkout(null);
             showToast(
-              `漂亮完成「${savedLog.videoTitle}」共 ${savedLog.totalCompletedSets} 組跟練！`
+              bi(
+                `漂亮完成「${savedLog.videoTitle}」共 ${savedLog.totalCompletedSets} 組跟練！`,
+                `Finished "${savedLog.videoTitle}" (${savedLog.totalCompletedSets} sets logged)!`
+              )
             );
           }}
           onClose={() => setActiveVideoWorkout(null)}
@@ -855,9 +948,14 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-bold text-base">刪除影片課表</h2>
+                <h2 className="font-bold text-base">
+                  {bi('刪除影片課表', 'Delete Video Routine')}
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  確定刪除「<strong>{confirmDeleteVideo.title}</strong>」嗎？（不會刪除過去已儲存的跟練歷史紀錄）
+                  {bi(
+                    `確定刪除「${confirmDeleteVideo.title}」嗎？（不會刪除過去已儲存的跟練歷史紀錄）`,
+                    `Delete "${confirmDeleteVideo.title}"? (Previously saved session logs will stay intact.)`
+                  )}
                 </p>
               </div>
             </div>
@@ -867,7 +965,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 onClick={() => setConfirmDeleteVideo(null)}
                 className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
               >
-                取消
+                {bi('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -878,7 +976,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
               >
-                確定刪除
+                {bi('確定刪除', 'Delete')}
               </button>
             </div>
           </div>
@@ -893,9 +991,11 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 <CheckCircle2 className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-bold text-base">刪除跟練歷史</h2>
+                <h2 className="font-bold text-base">
+                  {bi('刪除跟練歷史', 'Delete Video Log')}
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  確定要刪除此筆影片跟練紀錄嗎？
+                  {bi('確定要刪除此筆影片跟練紀錄嗎？', 'Remove this follow-along session record?')}
                 </p>
               </div>
             </div>
@@ -905,7 +1005,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 onClick={() => setConfirmDeleteLogId(null)}
                 className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
               >
-                取消
+                {bi('取消', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -916,7 +1016,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 }}
                 className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
               >
-                確定刪除
+                {bi('確定刪除', 'Delete')}
               </button>
             </div>
           </div>

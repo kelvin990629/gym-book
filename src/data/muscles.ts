@@ -1,4 +1,4 @@
-import { MuscleGroupId, MuscleGroupInfo, SubMuscleId, SubMuscleInfo } from '../types';
+import { AppLanguage, MuscleGroupId, MuscleGroupInfo, SubMuscleId, SubMuscleInfo } from '../types';
 
 export const MUSCLE_GROUPS: Record<MuscleGroupId, MuscleGroupInfo> = {
   chest: {
@@ -414,6 +414,68 @@ export const SUB_MUSCLES: Record<SubMuscleId, SubMuscleInfo> = {
 };
 
 export const ALL_SUB_MUSCLE_IDS: SubMuscleId[] = Object.keys(SUB_MUSCLES) as SubMuscleId[];
+
+export const MUSCLE_GROUPS_DESC_EN: Record<MuscleGroupId, string> = {
+  chest: 'Split into clavicular upper, sternal mid, and costal lower fibers driving horizontal adduction and shoulder flexion.',
+  back: 'Encompasses lats for V-taper width, mid/low traps & rhomboids for thickness, upper traps, and erector spinae.',
+  shoulders: 'Covers anterior, lateral, and posterior deltoids alongside deep rotator-cuff joint stabilizers.',
+  arms: 'Covers biceps long/short heads, brachialis, triceps long & lateral/medial heads, and forearm flexors/extensors.',
+  legs: 'Largest body complex: quadriceps, hamstrings, gluteus maximus/medius, adductors, gastrocnemius, and soleus.',
+  core: 'Integrates rectus abdominis, obliques, and deep anti-rotation/anti-extension trunk stabilization.',
+};
+
+export const SUB_MUSCLES_FUNCTION_EN: Record<SubMuscleId, string> = {
+  upper_chest: 'Drives shoulder flexion and upward-diagonal adduction, building upper-chest fullness under the collarbone.',
+  mid_chest: 'Primary driver of horizontal presses and flyes, forming core pectoral thickness and mass.',
+  lower_chest: 'Drives downward adduction and shoulder extension, carving crisp lower-pec definition.',
+  lats: 'Drives shoulder extension (pullovers/close rows) and adduction (pulldowns/pull-ups) to create V-taper width.',
+  upper_back: 'Retracts and depresses scapulae, creating mid-back thickness and upright shoulder carriage.',
+  upper_traps: 'Elevates and upwardly rotates scapulae, stabilizing the shoulder girdle during deadlifts and overhead work.',
+  lower_back: 'Maintains spinal bracing and extension stability under squats, deadlifts, and heavy rows.',
+  front_delts: 'Assists all horizontal and overhead pressing via shoulder flexion; gets strong indirect stimulus from compounds.',
+  side_delts: 'Primary abductor creating upper-body width and 3D shoulder cap; recovers fast for higher frequency.',
+  rear_delts: 'Drives horizontal abduction and external rotation, balancing anterior pull to combat rounded shoulders.',
+  rotator_cuff: 'Centers the humeral head cleanly inside the glenoid socket to protect against pressing impingement.',
+  biceps_long: 'Outer biceps head maximally stretched when elbows travel behind the torso (incline or Bayesian curls).',
+  biceps_short: 'Inner biceps head preferentially recruited when elbows sit in front of the torso (preacher or spider curls).',
+  brachialis: 'Deep elbow flexor beneath the biceps pushed upward with neutral hammer or reverse grips to add arm thickness.',
+  triceps_long: 'Crosses the shoulder joint; requires overhead arm elevation for full stretch and represents the largest triceps mass.',
+  triceps_lateral_medial: 'Main elbow-extension lockers stressed heavily during cable pushdowns, close-grip pressing, and dips.',
+  forearms: 'Supports heavy pulling grip strength and wrist stability with dedicated flexor/extensor training.',
+  quads: 'Drives knee extension; high knee-travel squats combined with leg extensions cover all four quadriceps heads.',
+  hamstrings: 'Bifunctional hip extensors (RDLs) and knee flexors (leg curls) — both patterns are essential.',
+  glutes_max: 'Most powerful hip-extension mover; deep stretched squats paired with peak-tension hip thrusts work best.',
+  glutes_med: 'Abducts the hip and levels the pelvis on single-leg stance, shaping the upper glute shelf and preventing knee valgus.',
+  adductors: 'Assists out of the squat hole and builds inner-thigh fullness via deep squats or adduction work.',
+  calves_gastroc: 'Crosses the knee joint and requires straight-leg dorsiflexion stretches and raises for peak stimulation.',
+  calves_soleus: 'Deep calf muscle isolated best with ~90° bent knees during seated calf raises.',
+  abs: 'Drives spinal flexion (crunches) and posterior pelvic tilt (hanging leg raises); responds well to progressive loading.',
+  obliques: 'Controls trunk rotation, side flexion, and anti-lateral bend for a crisp, athletic midsection.',
+  transverse_core: 'Acts as a natural weightlifting belt creating intra-abdominal bracing to keep squats and deadlifts safe.',
+};
+
+for (const id of MUSCLE_GROUP_ORDER) {
+  MUSCLE_GROUPS[id].shortDescEn = MUSCLE_GROUPS_DESC_EN[id];
+}
+for (const id of ALL_SUB_MUSCLE_IDS) {
+  SUB_MUSCLES[id].functionEn = SUB_MUSCLES_FUNCTION_EN[id];
+}
+
+export function getMuscleGroupName(id: MuscleGroupId, lang: AppLanguage): string {
+  return lang === 'en' ? MUSCLE_GROUPS[id].nameEn : MUSCLE_GROUPS[id].nameZh;
+}
+
+export function getMuscleGroupDesc(id: MuscleGroupId, lang: AppLanguage): string {
+  return lang === 'en' ? MUSCLE_GROUPS_DESC_EN[id] : MUSCLE_GROUPS[id].shortDescZh;
+}
+
+export function getSubMuscleName(id: SubMuscleId, lang: AppLanguage): string {
+  return lang === 'en' ? SUB_MUSCLES[id].nameEn : SUB_MUSCLES[id].nameZh;
+}
+
+export function getSubMuscleFunction(id: SubMuscleId, lang: AppLanguage): string {
+  return lang === 'en' ? SUB_MUSCLES_FUNCTION_EN[id] : SUB_MUSCLES[id].functionZh;
+}
 
 export function getSubMusclesByGroup(groupId: MuscleGroupId): SubMuscleInfo[] {
   return ALL_SUB_MUSCLE_IDS.map((id) => SUB_MUSCLES[id]).filter(

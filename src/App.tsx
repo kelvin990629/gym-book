@@ -17,9 +17,12 @@ import { PlateCalculatorModal } from './components/PlateCalculatorModal';
 import { PwaInstallBanner } from './components/PwaInstallBanner';
 import { RestTimerBar } from './components/RestTimerBar';
 import { BUILT_IN_EXERCISES } from './data/exercises';
+import { getDayNameById } from './data/templatesEn';
 import { db, DEFAULT_USER_PROFILE, ensureDatabaseSeeded } from './db/database';
+import { getStoredLanguage, LanguageProvider } from './i18n';
 import { AtlasPage } from './pages/AtlasPage';
 import {
+  AppLanguage,
   AppTab,
   Exercise,
   ExerciseOverride,
@@ -79,7 +82,6 @@ export function App() {
 
   const pwaState = usePwaState();
 
-  // Epoch-based rest timer state (no drift when iPhone screen sleeps)
   const [restEndAt, setRestEndAt] = useState<number | null>(null);
   const [restRemaining, setRestRemaining] = useState(0);
   const [restTotal, setRestTotal] = useState(0);
@@ -107,6 +109,8 @@ export function App() {
   // Live IndexedDB queries
   const profileQuery = useLiveQuery(() => db.profile.get('default'), []);
   const profile = profileQuery ?? DEFAULT_USER_PROFILE;
+  const lang: AppLanguage = profile.language ?? getStoredLanguage();
+  const bi = (zh: string, en: string) => (lang === 'en' ? en : zh);
 
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), []) ?? [];
   const overrides = useLiveQuery(() => db.exerciseOverrides.toArray(), []) ?? [];
@@ -290,156 +294,164 @@ export function App() {
     mobileLabel: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'atlas', label: '動作百科', mobileLabel: '百科', icon: BookOpen },
-    { id: 'posture', label: '體態/影片跟練', mobileLabel: '體態跟練', icon: PlayCircle },
-    { id: 'planner', label: '課表規劃', mobileLabel: '課表', icon: CalendarRange },
-    { id: 'workout', label: '即時紀錄', mobileLabel: '紀錄', icon: Dumbbell },
-    { id: 'progress', label: '進度熱圖', mobileLabel: '進度', icon: Activity },
-    { id: 'methods', label: '訓練法/設定', mobileLabel: '設定', icon: GraduationCap },
+    { id: 'atlas', label: bi('動作百科', 'Exercise Atlas'), mobileLabel: bi('百科', 'Atlas'), icon: BookOpen },
+    { id: 'posture', label: bi('體態/影片跟練', 'Posture & Video'), mobileLabel: bi('體態跟練', 'Posture'), icon: PlayCircle },
+    { id: 'planner', label: bi('課表規劃', 'Split Planner'), mobileLabel: bi('課表', 'Plan'), icon: CalendarRange },
+    { id: 'workout', label: bi('即時紀錄', 'Live Workout'), mobileLabel: bi('紀錄', 'Train'), icon: Dumbbell },
+    { id: 'progress', label: bi('進度熱圖', 'Progress & Cardio'), mobileLabel: bi('進度', 'Progress'), icon: Activity },
+    { id: 'methods', label: bi('訓練法/設定', 'Methods & Settings'), mobileLabel: bi('設定', 'Settings'), icon: GraduationCap },
   ];
 
   if (!ready) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-secondary)] text-sm">
-        正在初始化 GymBook 本地訓練資料庫...
+        {bi('正在初始化 GymBook 本地訓練資料庫...', 'Initializing local GymBook database...')}
       </div>
     );
   }
 
   const pageFallback = (
     <div className="surface-card p-8 text-center text-xs text-[var(--text-secondary)]">
-      載入功能模組中...
+      {bi('載入功能模組中...', 'Loading module...')}
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col md:flex-row">
-      {/* Desktop Left Navigation Rail */}
-      <aside className="hidden md:flex md:flex-col md:w-60 md:shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 justify-between sticky top-0 h-screen">
-        <div className="space-y-6">
-          <div className="flex items-center gap-2.5 px-2">
-            <div className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-black">
-              <Dumbbell className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-base tracking-tight leading-none">
-                GymBook
+    <LanguageProvider language={lang}>
+      <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col md:flex-row">
+        {/* Desktop Left Navigation Rail */}
+        <aside className="hidden md:flex md:flex-col md:w-60 md:shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 justify-between sticky top-0 h-screen">
+          <div className="space-y-6">
+            <div className="flex items-center gap-2.5 px-2">
+              <div className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-black">
+                <Dumbbell className="w-5 h-5" />
               </div>
-              <div className="text-[11px] text-[var(--text-secondary)] mt-1">
-                重訓手冊 · 科學訓練系統
+              <div>
+                <div className="font-bold text-base tracking-tight leading-none">
+                  GymBook
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)] mt-1">
+                  {bi('重訓手冊 · 科學訓練系統', 'Strength & Hypertrophy Handbook')}
+                </div>
               </div>
             </div>
+
+            <nav className="space-y-1">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigate(item.id)}
+                    className={`w-full px-3 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between transition ${
+                      active
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                        : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="w-4 h-4" />
+                      <span>{item.label}</span>
+                    </span>
+                    {item.id === 'workout' && activeSession && (
+                      <span className="w-2 h-2 rounded-full bg-[var(--ok)]" />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
           </div>
 
-          <nav className="space-y-1">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigate(item.id)}
-                  className={`w-full px-3 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-between transition ${
-                    active
-                      ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
-                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </span>
-                  {item.id === 'workout' && activeSession && (
-                    <span className="w-2 h-2 rounded-full bg-[var(--ok)]" />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="space-y-2">
-          {activeSession && tab !== 'workout' && (
+          <div className="space-y-2">
+            {activeSession && tab !== 'workout' && (
+              <button
+                type="button"
+                onClick={() => navigate('workout')}
+                className="w-full p-2.5 rounded-xl bg-[var(--ok-soft)] border border-[var(--ok)]/40 text-[var(--ok)] text-xs font-semibold flex items-center justify-between"
+              >
+                <span className="truncate">
+                  {bi('訓練進行中：返回紀錄', 'Active workout: Resume')}
+                </span>
+                <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => navigate('workout')}
-              className="w-full p-2.5 rounded-xl bg-[var(--ok-soft)] border border-[var(--ok)]/40 text-[var(--ok)] text-xs font-semibold flex items-center justify-between"
+              onClick={() => setPlateModalOpen(true)}
+              className="w-full px-3 py-2 rounded-xl btn-ghost text-xs font-semibold flex items-center justify-center gap-1.5"
             >
-              <span className="truncate">訓練進行中：返回紀錄</span>
-              <Play className="w-3.5 h-3.5 fill-current shrink-0" />
+              <Calculator className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>{bi('槓片配重計算器', 'Plate Calculator')}</span>
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setPlateModalOpen(true)}
-            className="w-full px-3 py-2 rounded-xl btn-ghost text-xs font-semibold flex items-center justify-center gap-1.5"
-          >
-            <Calculator className="w-3.5 h-3.5 text-[var(--accent)]" />
-            <span>槓片配重計算器</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Mobile Top Bar */}
-      <header className="md:hidden sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border-subtle)] px-3.5 py-2.5 safe-top flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center">
-            <Dumbbell className="w-4 h-4" />
           </div>
-          <span className="font-bold text-sm tracking-tight">GymBook 重訓手冊</span>
-        </div>
+        </aside>
 
-        <div className="flex items-center gap-1.5">
-          {activeSession && tab !== 'workout' && (
-            <button
-              type="button"
-              onClick={() => navigate('workout')}
-              className="px-2.5 py-1 rounded-lg bg-[var(--ok-soft)] text-[var(--ok)] text-[11px] font-bold inline-flex items-center gap-1"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              <span>訓練中</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setPlateModalOpen(true)}
-            className="p-1.5 rounded-lg btn-ghost"
-            aria-label="槓片計算器"
-          >
-            <Calculator className="w-4 h-4 text-[var(--accent)]" />
-          </button>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 pb-24 md:pb-8">
-        {pwaState.needRefresh && (
-          <div className="mb-3 rounded-xl border border-[var(--info)]/40 bg-[var(--info-soft)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-[var(--text-primary)]">
-              GymBook 有新版本已就緒，重新載入即可使用最新功能與修復
+        {/* Mobile Top Bar */}
+        <header className="md:hidden sticky top-0 z-30 bg-[var(--bg-surface)]/95 backdrop-blur border-b border-[var(--border-subtle)] px-3.5 py-2.5 safe-top flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-7 h-7 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center">
+              <Dumbbell className="w-4 h-4" />
+            </div>
+            <span className="font-bold text-sm tracking-tight">
+              {bi('GymBook 重訓手冊', 'GymBook')}
             </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {activeSession && tab !== 'workout' && (
+              <button
+                type="button"
+                onClick={() => navigate('workout')}
+                className="px-2.5 py-1 rounded-lg bg-[var(--ok-soft)] text-[var(--ok)] text-[11px] font-bold inline-flex items-center gap-1"
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>{bi('訓練中', 'Active')}</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => void applyAppUpdate()}
-              className="px-3 py-1.5 rounded-lg btn-accent text-xs inline-flex items-center gap-1 shrink-0"
+              onClick={() => setPlateModalOpen(true)}
+              className="p-1.5 rounded-lg btn-ghost"
+              aria-label={bi('槓片計算器', 'Plate calculator')}
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>立即更新</span>
+              <Calculator className="w-4 h-4 text-[var(--accent)]" />
             </button>
           </div>
-        )}
+        </header>
 
-        <PwaInstallBanner />
+        {/* Main Content */}
+        <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 pb-24 md:pb-8">
+          {pwaState.needRefresh && (
+            <div className="mb-3 rounded-xl border border-[var(--info)]/40 bg-[var(--info-soft)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-[var(--text-primary)]">
+                {bi(
+                  'GymBook 有新版本已就緒，重新載入即可使用最新功能與修復',
+                  'A new version of GymBook is ready — reload to apply latest updates.'
+                )}
+              </span>
+              <button
+                type="button"
+                onClick={() => void applyAppUpdate()}
+                className="px-3 py-1.5 rounded-lg btn-accent text-xs inline-flex items-center gap-1 shrink-0"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{bi('立即更新', 'Update Now')}</span>
+              </button>
+            </div>
+          )}
 
-        {tab === 'atlas' && (
-          <AtlasPage
-            allExercises={allExercises}
-            allExercisesMap={allExercisesMap}
-            overridesMap={overridesMap}
-            profile={profile}
-          />
-        )}
+          <PwaInstallBanner />
+
+          {tab === 'atlas' && (
+            <AtlasPage
+              allExercises={allExercises}
+              allExercisesMap={allExercisesMap}
+              overridesMap={overridesMap}
+              profile={profile}
+            />
+          )}
 
         <Suspense fallback={pageFallback}>
           {tab === 'posture' && (
@@ -559,10 +571,20 @@ export function App() {
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-bold text-base">目前已有進行中的訓練</h2>
+                <h2 className="font-bold text-base">
+                  {bi('目前已有進行中的訓練', 'Workout Already In Progress')}
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  你正在進行「<strong>{activeSession.dayName}</strong>」。要回到原本訓練，還是改為開始「
-                  <strong>{pendingStart.day.name}</strong>」？
+                  {lang === 'en' ? (
+                    <>
+                      You currently have <strong>{getDayNameById(activeSession.dayId, activeSession.dayName, lang)}</strong> running. Return to it, or overwrite it with <strong>{getDayNameById(pendingStart.day.id, pendingStart.day.name, lang)}</strong>?
+                    </>
+                  ) : (
+                    <>
+                      你正在進行「<strong>{activeSession.dayName}</strong>」。要回到原本訓練，還是改為開始「
+                      <strong>{pendingStart.day.name}</strong>」？
+                    </>
+                  )}
                 </p>
               </div>
             </div>
@@ -575,7 +597,7 @@ export function App() {
                 }}
                 className="flex-1 py-2.5 px-3 rounded-xl btn-ghost text-xs font-semibold"
               >
-                繼續原本訓練
+                {bi('繼續原本訓練', 'Resume Current')}
               </button>
               <button
                 type="button"
@@ -586,7 +608,7 @@ export function App() {
                 }}
                 className="flex-1 py-2.5 px-3 rounded-xl btn-accent text-xs font-bold"
               >
-                覆蓋並開始新課表
+                {bi('覆蓋並開始新課表', 'Start New Session')}
               </button>
             </div>
           </div>
@@ -600,6 +622,7 @@ export function App() {
           <OnboardingModal profile={profile} onComplete={() => {}} />
         )}
     </div>
+    </LanguageProvider>
   );
 }
 

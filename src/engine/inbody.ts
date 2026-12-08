@@ -1,4 +1,4 @@
-import { BodyStatEntry } from '../types';
+import { AppLanguage, BodyStatEntry } from '../types';
 
 export interface InBodyDeltas {
   weightKg?: number;
@@ -94,12 +94,33 @@ function extractFirstNumber(
   return undefined;
 }
 
+export function normalizeOcrText(raw: string): string {
+  // Convert full-width ASCII digits/punctuation to half-width
+  let text = raw.replace(/[\uFF01-\uFF5E]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0)
+  );
+  // Normalize full-width ideographic space
+  text = text.replace(/\u3000/g, ' ');
+  // Collapse spaces inserted by OCR between adjacent CJK characters (loop for 3+ char words)
+  let prev = '';
+  while (prev !== text) {
+    prev = text;
+    text = text.replace(/([\u4e00-\u9fff])[ \t]+([\u4e00-\u9fff])/g, '$1$2');
+  }
+  // Fix spaces or commas inside decimal numbers and common OCR typos like kq/k9 -> kg
+  text = text
+    .replace(/(\d)\s*[.,]\s*(\d)/g, '$1.$2')
+    .replace(/\bk[q9]\b/gi, 'kg');
+  return text;
+}
+
 /**
- * Parses text copied from 24/7 Fitness InBody paper reports (via iPhone Live Text)
- * or InBody App summaries in Traditional Chinese, Simplified Chinese, or English.
+ * Parses text copied from 24/7 Fitness InBody paper reports (via iPhone Live Text),
+ * offline OCR, or InBody App summaries in Traditional Chinese, Simplified Chinese, or English.
  */
 export function parseInBodyRawText(rawText: string): Partial<BodyStatEntry> {
-  const cleaned = stripReferenceRanges(rawText).replace(/\r/g, '\n');
+  const normalized = normalizeOcrText(rawText);
+  const cleaned = stripReferenceRanges(normalized).replace(/\r/g, '\n');
   const out: Partial<BodyStatEntry> = {
     source: 'inbody',
     gymLocation: '24/7 Fitness',
@@ -143,8 +164,9 @@ export function parseInBodyRawText(rawText: string): Partial<BodyStatEntry> {
   out.bodyFatMassKg = extractFirstNumber(
     cleaned,
     [
-      /(?:體脂肪重|體脂肪量|体脂肪|脂肪重|脂肪量|BFM|Body\s*Fat\s*Mass)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)/i,
-      /(?:體脂肪重|體脂肪量|脂肪重|脂肪量|BFM|Body\s*Fat\s*Mass)[^\d\n%]{0,16}(\d{1,2}(?:\.\d+)?)(?!\s*%)/i,
+      /(?:體脂肪重|體脂肪量|體脂量|体脂肪|体脂量|脂肪重|脂肪量|BFM|Body\s*Fat\s*Mass)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)/i,
+      /Body\s*Fat[^\d\n]{0,16}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)/i,
+      /(?:體脂肪重|體脂肪量|體脂量|体脂肪|体脂量|脂肪重|脂肪量|BFM|Body\s*Fat\s*Mass)[^\d\n%]{0,16}(\d{1,2}(?:\.\d+)?)(?!\s*%)/i,
     ],
     1,
     120
@@ -153,7 +175,8 @@ export function parseInBodyRawText(rawText: string): Partial<BodyStatEntry> {
   out.bodyFatPct = extractFirstNumber(
     cleaned,
     [
-      /(?:體脂率|體脂肪率|体脂率|PBF|Percent\s*Body\s*Fat)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*%?/i,
+      /(?:體脂率|體脂肪率|体脂率|PBF|Percent\s*Body\s*Fat|Body\s*Fat\s*(?:Percentage|Rate|%))[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*%?/i,
+      /Body\s*Fat(?!\s*Mass)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*%/i,
     ],
     2,
     65
@@ -317,6 +340,26 @@ export function mergeParsedInBody(
   return next;
 }
 
+export function parseInBodyMultiPageTexts(pageTexts: string[]): Partial<BodyStatEntry> {
+  let acc: Partial<BodyStatEntry> = {
+    source: 'inbody',
+    gymLocation: '24/7 Fitness',
+  };
+  for (const text of pageTexts) {
+    if (!text.trim()) continue;
+    const parsed = parseInBodyRawText(text);
+    acc = mergeParsedInBody(acc, parsed);
+  }
+  return acc;
+}
+
+export function isGeminiLocationUnsupportedError(status: number, errText: string): boolean {
+  return (
+    status === 400 &&
+    /user location is not supported|failed_precondition/i.test(errText)
+  );
+}
+
 function splitCsvLine(line: string, delimiter: string): string[] {
   const cells: string[] = [];
   let cur = '';
@@ -433,8 +476,17 @@ export function parseInBodyCsv(csvText: string): BodyStatEntry[] {
   return results.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-export function generateInBodyCsvTemplate(): string {
+export function generateInBodyCsvTemplate(lang: AppLanguage = 'zh-TW'): string {
   const bom = '\uFEFF';
+  if (lang === 'en') {
+    const header =
+      'Date,Location,Height(cm),Weight(kg),SMM(kg),BFM(kg),PBF(%),BMI,InBody Score,Visceral Fat,BMR(kcal),WHR,ECW/TBW,Left Arm(kg),Right Arm(kg),Trunk(kg),Left Leg(kg),Right Leg(kg),Notes';
+    const row1 =
+      '2026-10-15,24/7 Fitness,175,73.5,33.2,13.6,18.5,24.0,78,6,1690,0.86,0.381,3.15,3.22,26.1,8.85,8.92,Pre-bulk baseline';
+    const row2 =
+      '2026-12-01,24/7 Fitness,175,74.2,34.6,12.2,16.4,24.2,83,5,1728,0.84,0.379,3.31,3.35,27.0,9.18,9.24,After 6 weeks training';
+    return `${bom}${header}\n${row1}\n${row2}`;
+  }
   const header =
     '日期,地點,身高(cm),體重(kg),骨骼肌重(kg),體脂肪重(kg),體脂率(%),BMI,InBody分數,內臟脂肪等級,基礎代謝(kcal),腰臀比,ECW/TBW,左上肢(kg),右上肢(kg),軀幹(kg),左下肢(kg),右下肢(kg),備註';
   const row1 =
@@ -549,14 +601,20 @@ function extractInteractionJsonText(data: Record<string, unknown>): string | und
  */
 export async function extractInBodyFromImagesWithGemini(
   files: File[],
-  apiKey: string
+  apiKey: string,
+  lang: AppLanguage = 'zh-TW'
 ): Promise<Partial<BodyStatEntry>> {
+  const isEn = lang === 'en';
   const cleanKey = apiKey.trim();
   if (!cleanKey) {
-    throw new Error('請先輸入 Gemini API Key');
+    throw new Error(isEn ? 'Please enter your Gemini API Key first' : '請先輸入 Gemini API Key');
   }
   if (!files || files.length === 0) {
-    throw new Error('請先選取至少一張 HowBody 或 InBody 截圖');
+    throw new Error(
+      isEn
+        ? 'Please select at least one HowBody or InBody screenshot'
+        : '請先選取至少一張 HowBody 或 InBody 截圖'
+    );
   }
 
   const encodedImages = await Promise.all(
@@ -635,13 +693,28 @@ CRITICAL RULES:
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Gemini 圖片辨識失敗 (${res.status})：${errText}`);
+    if (isGeminiLocationUnsupportedError(res.status, errText)) {
+      throw new Error(
+        isEn
+          ? 'Gemini API is not supported in your current region (e.g. Hong Kong). Use the built-in Offline Photo OCR or Live Text Paste instead — no API key needed.'
+          : '目前所在地區（如香港）不支援 Gemini 雲端 API。請改用上方的「多張截圖離線辨識」或「逐頁原況文字貼上」——完全免 API Key！'
+      );
+    }
+    throw new Error(
+      isEn
+        ? `Gemini image scan failed (${res.status}): ${errText}`
+        : `Gemini 圖片辨識失敗 (${res.status})：${errText}`
+    );
   }
 
   const data = (await res.json()) as Record<string, unknown>;
   const text = extractInteractionJsonText(data);
   if (!text) {
-    throw new Error('AI 未能從截圖辨識出資料，請確認截圖清晰或改用「逐頁原況文字累加」。');
+    throw new Error(
+      isEn
+        ? 'AI could not read data from the screenshots. Try clearer images or multi-page Live Text paste.'
+        : 'AI 未能從截圖辨識出資料，請確認截圖清晰或改用「逐頁原況文字累加」。'
+    );
   }
 
   const cleanJson = text
@@ -691,9 +764,10 @@ CRITICAL RULES:
 
 export async function extractInBodyFromImageWithGemini(
   file: File,
-  apiKey: string
+  apiKey: string,
+  lang: AppLanguage = 'zh-TW'
 ): Promise<Partial<BodyStatEntry>> {
-  return extractInBodyFromImagesWithGemini([file], apiKey);
+  return extractInBodyFromImagesWithGemini([file], apiKey, lang);
 }
 
 /**
@@ -703,9 +777,11 @@ export async function extractInBodyFromImageWithGemini(
 export function analyzeInBodyHistory(
   entries: BodyStatEntry[],
   fallbackHeightCm?: number,
-  daysPerWeek = 4
+  daysPerWeek = 4,
+  lang: AppLanguage = 'zh-TW'
 ): InBodyAnalysisReport | null {
   if (entries.length === 0) return null;
+  const isEn = lang === 'en';
 
   const sorted = [...entries].sort((a, b) =>
     a.date === b.date ? a.createdAt - b.createdAt : a.date.localeCompare(b.date)
@@ -753,20 +829,26 @@ export function analyzeInBodyHistory(
     if (smmPct >= 44 && (pbf === undefined || pbf <= 20)) {
       bodyType = {
         code: 'D',
-        labelZh: 'D 型體態 · 運動員健美型',
-        detailZh: `骨骼肌佔體重 ${smmPct.toFixed(1)}%（極高肌肉比例）且體脂控制得宜，是最理想的運動體組成曲線。`,
+        labelZh: isEn ? 'D-Shape · Athletic Physique' : 'D 型體態 · 運動員健美型',
+        detailZh: isEn
+          ? `Skeletal muscle accounts for ${smmPct.toFixed(1)}% of body weight with lean fat levels — an ideal athletic composition curve.`
+          : `骨骼肌佔體重 ${smmPct.toFixed(1)}%（極高肌肉比例）且體脂控制得宜，是最理想的運動體組成曲線。`,
       };
     } else if (smmPct < 39 && (pbf === undefined || pbf >= 22)) {
       bodyType = {
         code: 'C',
-        labelZh: 'C 型體態 · 需體態重組型',
-        detailZh: `目前骨骼肌比例 (${smmPct.toFixed(1)}%) 相對體脂偏低，建議高蛋白飲食搭配漸進重訓，優先增肌同時控制熱量。`,
+        labelZh: isEn ? 'C-Shape · Recomp Candidate' : 'C 型體態 · 需體態重組型',
+        detailZh: isEn
+          ? `Skeletal muscle ratio (${smmPct.toFixed(1)}%) sits low relative to body fat. Prioritize high-protein intake and progressive resistance training.`
+          : `目前骨骼肌比例 (${smmPct.toFixed(1)}%) 相對體脂偏低，建議高蛋白飲食搭配漸進重訓，優先增肌同時控制熱量。`,
       };
     } else {
       bodyType = {
         code: 'I',
-        labelZh: 'I 型體態 · 標準均衡型',
-        detailZh: `體重、骨骼肌比例 (${smmPct.toFixed(1)}%) 與體脂處於均衡軌道；持續保持蛋白質與複合動作漸進即可向 D 型邁進！`,
+        labelZh: isEn ? 'I-Shape · Balanced Composition' : 'I 型體態 · 標準均衡型',
+        detailZh: isEn
+          ? `Weight, muscle share (${smmPct.toFixed(1)}%), and body fat are well balanced. Keep progressing compounds and protein to push toward a D-shape!`
+          : `體重、骨骼肌比例 (${smmPct.toFixed(1)}%) 與體脂處於均衡軌道；持續保持蛋白質與複合動作漸進即可向 D 型邁進！`,
       };
     }
   }
@@ -782,38 +864,50 @@ export function analyzeInBodyHistory(
       if (dSmm >= 0.2 && dBfm <= -0.2) {
         cycleVerdict = {
           code: 'recomp',
-          titleZh: '完美體態重組 (Body Recomposition)',
-          detailZh: `骨骼肌 +${dSmm} kg 的同時脂肪 -${Math.abs(dBfm)} kg！證明目前訓練量、睡眠與蛋白質攝取完全命中甜點。`,
+          titleZh: isEn ? 'Ideal Body Recomposition' : '完美體態重組 (Body Recomposition)',
+          detailZh: isEn
+            ? `Gained +${dSmm} kg skeletal muscle while dropping -${Math.abs(dBfm)} kg fat! Training volume, sleep, and protein are dialed in.`
+            : `骨骼肌 +${dSmm} kg 的同時脂肪 -${Math.abs(dBfm)} kg！證明目前訓練量、睡眠與蛋白質攝取完全命中甜點。`,
         };
       } else if (dSmm >= 0.2 && dBfm > -0.2 && dSmm >= Math.max(0.1, dBfm)) {
         cycleVerdict = {
           code: 'lean_bulk',
-          titleZh: '高品質乾淨增肌 (Lean Bulk)',
-          detailZh: `總重增加中肌肉漲幅 (+${dSmm} kg) 優於脂肪 (${dBfm >= 0 ? '+' : ''}${dBfm} kg)，繼續維持 200–300 kcal 溫和熱量盈餘。`,
+          titleZh: isEn ? 'Clean Lean Bulk' : '高品質乾淨增肌 (Lean Bulk)',
+          detailZh: isEn
+            ? `Muscle gain (+${dSmm} kg) outpaced fat change (${dBfm >= 0 ? '+' : ''}${dBfm} kg). Hold a modest 200–300 kcal surplus.`
+            : `總重增加中肌肉漲幅 (+${dSmm} kg) 優於脂肪 (${dBfm >= 0 ? '+' : ''}${dBfm} kg)，繼續維持 200–300 kcal 溫和熱量盈餘。`,
         };
       } else if (dSmm > 0 && dBfm > dSmm * 1.4 && dBfm >= 0.5) {
         cycleVerdict = {
           code: 'dirty_bulk',
-          titleZh: '脂肪增幅高於肌肉（熱量盈餘偏高）',
-          detailZh: `近期脂肪增加 +${dBfm} kg 大於骨骼肌 +${dSmm} kg，建議每日熱量微調下修 150–250 kcal 讓增肌更純淨。`,
+          titleZh: isEn ? 'Fat Gain Outpacing Muscle (Surplus High)' : '脂肪增幅高於肌肉（熱量盈餘偏高）',
+          detailZh: isEn
+            ? `Recent fat gain (+${dBfm} kg) exceeded muscle (+${dSmm} kg). Trim daily calories by 150–250 kcal for leaner gains.`
+            : `近期脂肪增加 +${dBfm} kg 大於骨骼肌 +${dSmm} kg，建議每日熱量微調下修 150–250 kcal 讓增肌更純淨。`,
         };
       } else if (dBfm <= -0.3 && dSmm >= -0.2) {
         cycleVerdict = {
           code: 'good_cut',
-          titleZh: '精準減脂保肌成功 (Quality Cut)',
-          detailZh: `體脂下降 ${dBfm} kg 而骨骼肌成功保留 (${dSmm >= 0 ? '+' : ''}${dSmm} kg)，減脂配速非常健康！`,
+          titleZh: isEn ? 'Quality Fat Loss Cut' : '精準減脂保肌成功 (Quality Cut)',
+          detailZh: isEn
+            ? `Dropped ${dBfm} kg fat mass while successfully retaining skeletal muscle (${dSmm >= 0 ? '+' : ''}${dSmm} kg)!`
+            : `體脂下降 ${dBfm} kg 而骨骼肌成功保留 (${dSmm >= 0 ? '+' : ''}${dSmm} kg)，減脂配速非常健康！`,
         };
       } else if (dSmm <= -0.4 && dW < 0) {
         cycleVerdict = {
           code: 'muscle_loss',
-          titleZh: '掉肌警訊：瘦體重流失偏高',
-          detailZh: `骨骼肌下降 ${dSmm} kg！請檢查是否熱量赤字過大、蛋白質低於 1.8g/kg，或重訓重量掉太多。`,
+          titleZh: isEn ? 'Lean Mass Loss Warning' : '掉肌警訊：瘦體重流失偏高',
+          detailZh: isEn
+            ? `Skeletal muscle fell by ${dSmm} kg. Check if deficit is too steep, protein <1.8 g/kg, or compound loads are dropping.`
+            : `骨骼肌下降 ${dSmm} kg！請檢查是否熱量赤字過大、蛋白質低於 1.8g/kg，或重訓重量掉太多。`,
         };
       } else {
         cycleVerdict = {
           code: 'stable',
-          titleZh: '體組成維持期（變化微小）',
-          detailZh: '各項數據波動在機器誤差範圍內；若目標為增肌或減脂，可微調每日熱量 ±250 kcal 並檢視課表漸進超負荷。',
+          titleZh: isEn ? 'Body Composition Maintenance' : '體組成維持期（變化微小）',
+          detailZh: isEn
+            ? 'Readings sit within normal scanner noise. Adjust intake by ±250 kcal and push progressive overload if pursuing growth or fat loss.'
+            : '各項數據波動在機器誤差範圍內；若目標為增肌或減脂，可微調每日熱量 ±250 kcal 並檢視課表漸進超負荷。',
         };
       }
     }
@@ -833,11 +927,11 @@ export function analyzeInBodyHistory(
   if (ffmKg !== undefined && heightCm && heightCm > 100) {
     const hM = heightCm / 100;
     const val = round1(ffmKg / (hM * hM) + 6.1 * (1.8 - hM));
-    let labelZh = '一般健身水準';
-    if (val >= 24) labelZh = '自然健美高階體格';
-    else if (val >= 22) labelZh = '優秀重訓運動員體格';
-    else if (val >= 20) labelZh = '中階規律重訓體格';
-    else if (val < 18) labelZh = '具極大增肌潛力區間';
+    let labelZh = isEn ? 'Recreational Fitness Level' : '一般健身水準';
+    if (val >= 24) labelZh = isEn ? 'Advanced Natural Bodybuilding Level' : '自然健美高階體格';
+    else if (val >= 22) labelZh = isEn ? 'Strong Athletic Lifting Physique' : '優秀重訓運動員體格';
+    else if (val >= 20) labelZh = isEn ? 'Consistent Intermediate Lifter' : '中階規律重訓體格';
+    else if (val < 18) labelZh = isEn ? 'High Muscle-Building Potential' : '具極大增肌潛力區間';
     ffmi = { value: val, labelZh };
   }
 
@@ -873,10 +967,17 @@ export function analyzeInBodyHistory(
       const avg = (latest.segLeanLeftArmKg + latest.segLeanRightArmKg) / 2;
       armDiffPct = round1(((latest.segLeanRightArmKg - latest.segLeanLeftArmKg) / avg) * 100);
       if (Math.abs(armDiffPct) >= 5) {
-        const weaker = armDiffPct > 0 ? '左上肢' : '右上肢';
-        alerts.push(
-          `左右上肢肌肉量相差 ${Math.abs(armDiffPct)}%（${weaker}較弱），建議安排單臂啞鈴划船、貝葉斯單臂彎舉由弱側先起手定次數。`
-        );
+        if (isEn) {
+          const weaker = armDiffPct > 0 ? 'left arm' : 'right arm';
+          alerts.push(
+            `Upper-limb asymmetry of ${Math.abs(armDiffPct)}% (${weaker} weaker). Start single-arm rows & Bayesian curls with the weaker arm first.`
+          );
+        } else {
+          const weaker = armDiffPct > 0 ? '左上肢' : '右上肢';
+          alerts.push(
+            `左右上肢肌肉量相差 ${Math.abs(armDiffPct)}%（${weaker}較弱），建議安排單臂啞鈴划船、貝葉斯單臂彎舉由弱側先起手定次數。`
+          );
+        }
       }
     }
 
@@ -884,10 +985,17 @@ export function analyzeInBodyHistory(
       const avg = (latest.segLeanLeftLegKg + latest.segLeanRightLegKg) / 2;
       legDiffPct = round1(((latest.segLeanRightLegKg - latest.segLeanLeftLegKg) / avg) * 100);
       if (Math.abs(legDiffPct) >= 5) {
-        const weaker = legDiffPct > 0 ? '左下肢' : '右下肢';
-        alerts.push(
-          `左右下肢肌肉量相差 ${Math.abs(legDiffPct)}%（${weaker}較弱），建議用保加利亞分腿蹲、單腳登階由弱腳先做補齊。`
-        );
+        if (isEn) {
+          const weaker = legDiffPct > 0 ? 'left leg' : 'right leg';
+          alerts.push(
+            `Lower-limb asymmetry of ${Math.abs(legDiffPct)}% (${weaker} weaker). Lead unilateral Bulgarian split squats & step-ups with your weaker leg.`
+          );
+        } else {
+          const weaker = legDiffPct > 0 ? '左下肢' : '右下肢';
+          alerts.push(
+            `左右下肢肌肉量相差 ${Math.abs(legDiffPct)}%（${weaker}較弱），建議用保加利亞分腿蹲、單腳登階由弱腳先做補齊。`
+          );
+        }
       }
     }
 
@@ -897,9 +1005,13 @@ export function analyzeInBodyHistory(
       const legsSum = latest.segLeanLeftLegKg + latest.segLeanRightLegKg;
       const ratio = round2(legsSum / armsSum);
       if (ratio < 2.4) {
-        upperLowerNoteZh = `下肢/上肢肌肉比約 ${ratio}（偏重上肢），可增加深蹲、RDL 與單腿訓練佔比。`;
+        upperLowerNoteZh = isEn
+          ? `Lower/Upper lean mass ratio is ~${ratio} (upper-dominant) — add squat, RDL, and unilateral leg work.`
+          : `下肢/上肢肌肉比約 ${ratio}（偏重上肢），可增加深蹲、RDL 與單腿訓練佔比。`;
       } else {
-        upperLowerNoteZh = `下肢/上肢肌肉比約 ${ratio}，上下肢發展相當均衡。`;
+        upperLowerNoteZh = isEn
+          ? `Lower/Upper lean mass ratio is ~${ratio} — well-balanced full-body development.`
+          : `下肢/上肢肌肉比約 ${ratio}，上下肢發展相當均衡。`;
       }
     }
 
@@ -923,19 +1035,25 @@ export function analyzeInBodyHistory(
       ecwStatus = {
         ratio: latest.ecwRatio,
         level: 'elevated',
-        noteZh: `細胞外水分比 (${latest.ecwRatio.toFixed(3)}) 高於 0.390，常見於高強度訓練後發炎水腫、熬夜或過勞，可檢視是否安排 1 週 Deload 減量恢復。`,
+        noteZh: isEn
+          ? `ECW/TBW (${latest.ecwRatio.toFixed(3)}) is above 0.390 — often linked to systemic inflammation, poor sleep, or heavy fatigue. Consider a 1-week Deload.`
+          : `細胞外水分比 (${latest.ecwRatio.toFixed(3)}) 高於 0.390，常見於高強度訓練後發炎水腫、熬夜或過勞，可檢視是否安排 1 週 Deload 減量恢復。`,
       };
     } else if (latest.ecwRatio < 0.36) {
       ecwStatus = {
         ratio: latest.ecwRatio,
         level: 'low',
-        noteZh: `細胞外水分比 (${latest.ecwRatio.toFixed(3)}) 偏低，請留意測前是否脫水或補水不足。`,
+        noteZh: isEn
+          ? `ECW/TBW (${latest.ecwRatio.toFixed(3)}) is slightly low — check hydration prior to testing.`
+          : `細胞外水分比 (${latest.ecwRatio.toFixed(3)}) 偏低，請留意測前是否脫水或補水不足。`,
       };
     } else {
       ecwStatus = {
         ratio: latest.ecwRatio,
         level: 'normal',
-        noteZh: `細胞外水分比 (${latest.ecwRatio.toFixed(3)}) 落於最佳健康區間 0.360–0.390，身體恢復與水分平衡理想！`,
+        noteZh: isEn
+          ? `ECW/TBW (${latest.ecwRatio.toFixed(3)}) sits right inside the healthy 0.360–0.390 band — great recovery & fluid balance!`
+          : `細胞外水分比 (${latest.ecwRatio.toFixed(3)}) 落於最佳健康區間 0.360–0.390，身體恢復與水分平衡理想！`,
       };
     }
   }

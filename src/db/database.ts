@@ -31,6 +31,7 @@ export const DEFAULT_USER_PROFILE: UserProfile = {
   weightUnit: 'kg',
   bodyWeightKg: 72,
   theme: 'dark',
+  language: 'zh-TW',
   defaultCompoundRestSec: 150,
   defaultIsolationRestSec: 75,
   appleShortcutName: 'GymBook Log Workout',

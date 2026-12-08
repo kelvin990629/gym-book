@@ -9,9 +9,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { SET_TYPE_LABELS } from '../data/exercises';
-import { MUSCLE_GROUPS, MUSCLE_GROUP_ORDER } from '../data/muscles';
+import { getSetTypeInfo } from '../data/exercises';
+import { getMuscleGroupName, MUSCLE_GROUP_ORDER } from '../data/muscles';
 import { db } from '../db/database';
+import { getExerciseSubtitle, getExerciseTitle, useLanguage } from '../i18n';
 import {
   Exercise,
   LoggedExercise,
@@ -51,19 +52,6 @@ const SET_TYPE_CYCLE: SetType[] = [
   'failure',
 ];
 
-const QUICK_FOCUS_OPTIONS: Array<{
-  label: string;
-  group: MuscleGroupId | 'all';
-  title: string;
-}> = [
-  { label: '練背', group: 'back', title: '背部訓練（補登）' },
-  { label: '練胸', group: 'chest', title: '胸部訓練（補登）' },
-  { label: '練肩', group: 'shoulders', title: '肩部訓練（補登）' },
-  { label: '練腿臀', group: 'legs', title: '腿臀訓練（補登）' },
-  { label: '練手臂', group: 'arms', title: '手臂訓練（補登）' },
-  { label: '核心/全身', group: 'all', title: '自主訓練（補登）' },
-];
-
 export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
   allExercises,
   allExercisesMap,
@@ -72,6 +60,50 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
   onSaved,
   onClose,
 }) => {
+  const { lang, bi } = useLanguage();
+
+  const quickFocusOptions = useMemo<
+    Array<{
+      label: string;
+      group: MuscleGroupId | 'all';
+      title: string;
+    }>
+  >(
+    () => [
+      {
+        label: bi('練背', 'Back'),
+        group: 'back',
+        title: bi('背部訓練（補登）', 'Back Session (Backfill)'),
+      },
+      {
+        label: bi('練胸', 'Chest'),
+        group: 'chest',
+        title: bi('胸部訓練（補登）', 'Chest Session (Backfill)'),
+      },
+      {
+        label: bi('練肩', 'Shoulders'),
+        group: 'shoulders',
+        title: bi('肩部訓練（補登）', 'Shoulders Session (Backfill)'),
+      },
+      {
+        label: bi('練腿臀', 'Legs & Glutes'),
+        group: 'legs',
+        title: bi('腿臀訓練（補登）', 'Legs & Glutes (Backfill)'),
+      },
+      {
+        label: bi('練手臂', 'Arms'),
+        group: 'arms',
+        title: bi('手臂訓練（補登）', 'Arms Session (Backfill)'),
+      },
+      {
+        label: bi('核心/全身', 'Core / Full Body'),
+        group: 'all',
+        title: bi('自主訓練（補登）', 'Custom Workout (Backfill)'),
+      },
+    ],
+    [bi]
+  );
+
   // Default to yesterday 20:00 local time
   const defaultYesterday = useMemo(() => {
     const d = new Date(Date.now() - 24 * 3600 * 1000);
@@ -85,7 +117,9 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
   const [dateStr, setDateStr] = useState(defaultYesterday.date);
   const [timeStr, setTimeStr] = useState(defaultYesterday.time);
   const [durationMin, setDurationMin] = useState(60);
-  const [dayName, setDayName] = useState('背部訓練（補登）');
+  const [dayName, setDayName] = useState(() =>
+    bi('背部訓練（補登）', 'Back Session (Backfill)')
+  );
   const [notes, setNotes] = useState('');
 
   // Exercise picker & logged items
@@ -238,7 +272,12 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
   const handleSave = async () => {
     setErrorMsg(null);
     if (loggedExercises.length === 0) {
-      setErrorMsg('請先從下方挑選並加入至少 1 個已訓練動作！');
+      setErrorMsg(
+        bi(
+          '請先從下方挑選並加入至少 1 個已訓練動作！',
+          'Please select and add at least 1 exercise below before saving.'
+        )
+      );
       return;
     }
 
@@ -255,13 +294,16 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
       })),
     }));
 
-    const log = buildPastWorkoutLog({
-      dayName,
-      startedAt: safeStart,
-      durationMin,
-      exercises: finalizedExercises,
-      notes,
-    });
+    const log = buildPastWorkoutLog(
+      {
+        dayName,
+        startedAt: safeStart,
+        durationMin,
+        exercises: finalizedExercises,
+        notes,
+      },
+      lang
+    );
 
     await db.workoutLogs.put(log);
     onSaved(log);
@@ -276,10 +318,16 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
             <CalendarClock className="w-5 h-5 text-[var(--accent)]" />
             <div>
               <h2 className="font-bold text-base sm:text-lg leading-tight">
-                補登過往訓練紀錄（同步更新恢復熱圖）
+                {bi(
+                  '補登過往訓練紀錄（同步更新恢復熱圖）',
+                  'Backfill Past Workout (Updates Recovery Map)'
+                )}
               </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                昨天或前幾天自己練完沒開 App？30 秒補記動作與組數，立即反映肌群疲勞恢復％
+                {bi(
+                  '昨天或前幾天自己練完沒開 App？30 秒補記動作與組數，立即反映肌群疲勞恢復％',
+                  'Trained earlier without opening the app? Log movements in 30s to update all 27 muscle recovery % rings.'
+                )}
               </p>
             </div>
           </div>
@@ -287,7 +335,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-            aria-label="關閉"
+            aria-label={bi('關閉', 'Close')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -298,13 +346,15 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
           {/* Date, Time & Focus */}
           <div className="elevated-panel p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-bold text-sm">1. 選擇訓練時間與課表名稱</span>
+              <span className="font-bold text-sm">
+                {bi('1. 選擇訓練時間與課表名稱', '1. Date, Time & Session Title')}
+              </span>
               <div className="flex gap-1.5">
                 {(
                   [
-                    ['yesterday', '昨天'],
-                    ['two_days', '前天'],
-                    ['earlier_today', '今天稍早'],
+                    ['yesterday', bi('昨天', 'Yesterday')],
+                    ['two_days', bi('前天', '2 Days Ago')],
+                    ['earlier_today', bi('今天稍早', 'Earlier Today')],
                   ] as const
                 ).map(([key, lbl]) => (
                   <button
@@ -326,7 +376,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <div>
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                  訓練日期
+                  {bi('訓練日期', 'Workout Date')}
                 </label>
                 <input
                   type="date"
@@ -340,7 +390,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
               </div>
               <div>
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                  開始時間
+                  {bi('開始時間', 'Start Time')}
                 </label>
                 <input
                   type="time"
@@ -354,7 +404,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
               </div>
               <div className="col-span-2 sm:col-span-1">
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                  訓練時長 (分鐘)
+                  {bi('訓練時長 (分鐘)', 'Duration (min)')}
                 </label>
                 <div className="flex items-center gap-1">
                   <NumericCellInput
@@ -362,6 +412,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                     value={durationMin}
                     min={10}
                     max={240}
+                    ariaLabel={bi('訓練時長', 'Workout duration')}
                     onCommit={(v) => setDurationMin(v ?? 60)}
                     className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num text-xs text-center"
                   />
@@ -386,16 +437,22 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
             <div className="text-[11px] px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center justify-between">
               <span className={isFutureTime ? 'text-[var(--warn)] font-semibold' : 'text-[var(--ok)]'}>
                 {isFutureTime
-                  ? '⚠️ 所選結束時間晚於目前時刻，儲存時會自動對齊目前時間。'
-                  : `✓ 結束距今約 ${hoursAgo} 小時 · 儲存後立即重算所有 27 個細部肌群恢復％`}
+                  ? bi(
+                      '⚠️ 所選結束時間晚於目前時刻，儲存時會自動對齊目前時間。',
+                      '⚠️ End time is in the future and will clamp to the current time on save.'
+                    )
+                  : bi(
+                      `✓ 結束距今約 ${hoursAgo} 小時 · 儲存後立即重算所有 27 個細部肌群恢復％`,
+                      `✓ Finished ~${hoursAgo}h ago · Recalculates recovery % for all 27 sub-muscles immediately`
+                    )}
               </span>
             </div>
 
             <div className="space-y-1.5">
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_FOCUS_OPTIONS.map((opt) => (
+                {quickFocusOptions.map((opt) => (
                   <button
-                    key={opt.label}
+                    key={opt.group}
                     type="button"
                     onClick={() => {
                       setFilterGroup(opt.group);
@@ -415,7 +472,10 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                 type="text"
                 value={dayName}
                 onChange={(e) => setDayName(e.target.value)}
-                placeholder="課表日名稱（例：背部＋二頭訓練）"
+                placeholder={bi(
+                  '課表日名稱（例：背部＋二頭訓練）',
+                  'Session name (e.g. Back & Biceps)'
+                )}
                 className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-2 text-xs font-semibold"
               />
             </div>
@@ -423,12 +483,18 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
 
           {/* Selected / Logged Exercises */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-sm">
-                2. 已加入動作明細（{loggedExercises.length} 個動作）
+                {bi(
+                  `2. 已加入動作明細（${loggedExercises.length} 個動作）`,
+                  `2. Added Exercises (${loggedExercises.length})`
+                )}
               </span>
-              <span className="text-[11px] text-[var(--text-secondary)]">
-                忘記重量可保留 0，仍會完整計算恢復熱圖與組數！
+              <span className="text-[11px] text-[var(--text-secondary)] text-right">
+                {bi(
+                  '忘記重量可保留 0，仍會完整計算恢復熱圖與組數！',
+                  'Leave weight at 0 if unknown — recovery heatmaps still update accurately!'
+                )}
               </span>
             </div>
 
@@ -437,6 +503,8 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                 {loggedExercises.map((lex) => {
                   const def = allExercisesMap[lex.exerciseId];
                   if (!def) return null;
+                  const exTitle = getExerciseTitle(def, lang);
+                  const exSub = getExerciseSubtitle(def, lang);
                   return (
                     <div
                       key={lex.id}
@@ -447,11 +515,13 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                           <ExerciseThumbnail exercise={def} size="sm" />
                           <div className="min-w-0">
                             <div className="font-bold text-sm truncate">
-                              {def.nameZh}
+                              {exTitle}
                             </div>
-                            <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                              {def.nameEn}
-                            </div>
+                            {exSub && (
+                              <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                                {exSub}
+                              </div>
+                            )}
                           </div>
                         </div>
 
@@ -461,10 +531,13 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                               type="button"
                               onClick={() => handleCopyFirstSetToAll(lex.id)}
                               className="px-2 py-1 rounded-lg btn-ghost text-[11px] inline-flex items-center gap-1"
-                              title="把第 1 組重量與次數直接套用到其餘各組"
+                              title={bi(
+                                '把第 1 組重量與次數直接套用到其餘各組',
+                                'Copy Set 1 weight & reps to remaining sets'
+                              )}
                             >
                               <CopyCheck className="w-3 h-3 text-[var(--accent)]" />
-                              <span>第1組套用全部</span>
+                              <span>{bi('第1組套用全部', 'Copy Set 1')}</span>
                             </button>
                           )}
                           <button
@@ -475,7 +548,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                               )
                             }
                             className="p-1.5 rounded-lg btn-ghost text-[var(--danger)]"
-                            title="移除動作"
+                            title={bi('移除動作', 'Remove exercise')}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -484,15 +557,15 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
 
                       <div className="space-y-1.5">
                         <div className="grid grid-cols-12 gap-1.5 text-[10px] text-[var(--text-muted)] px-1">
-                          <div className="col-span-3">組別</div>
+                          <div className="col-span-3">{bi('組別', 'Set')}</div>
                           <div className="col-span-5 text-center">
-                            重量 ({profile.weightUnit})
+                            {bi(`重量 (${profile.weightUnit})`, `Weight (${profile.weightUnit})`)}
                           </div>
-                          <div className="col-span-4 text-center">次數</div>
+                          <div className="col-span-4 text-center">{bi('次數', 'Reps')}</div>
                         </div>
 
                         {lex.sets.map((s, idx) => {
-                          const badge = SET_TYPE_LABELS[s.setType];
+                          const badge = getSetTypeInfo(s.setType, lang);
                           const dispW = toDisplayWeight(s.weightKg, profile.weightUnit);
                           const nextType =
                             SET_TYPE_CYCLE[
@@ -520,7 +593,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                                     type="button"
                                     onClick={() => handleDeleteSet(lex.id, s.id)}
                                     className="text-[var(--text-muted)] hover:text-[var(--danger)] p-0.5"
-                                    title="刪除此組"
+                                    title={bi('刪除此組', 'Remove set')}
                                   >
                                     <X className="w-3 h-3" />
                                   </button>
@@ -534,7 +607,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                                   min={0}
                                   max={1000}
                                   placeholder="0"
-                                  ariaLabel={`${def.nameZh} 補登第 ${idx + 1} 組重量`}
+                                  ariaLabel={`${exTitle} ${bi(`補登第 ${idx + 1} 組重量`, `Set ${idx + 1} weight`)}`}
                                   onCommit={(val) =>
                                     handlePatchSet(lex.id, s.id, {
                                       weightKg: fromInputWeight(
@@ -554,7 +627,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                                   min={1}
                                   max={200}
                                   placeholder="10"
-                                  ariaLabel={`${def.nameZh} 補登第 ${idx + 1} 組次數`}
+                                  ariaLabel={`${exTitle} ${bi(`補登第 ${idx + 1} 組次數`, `Set ${idx + 1} reps`)}`}
                                   onCommit={(val) =>
                                     handlePatchSet(lex.id, s.id, { reps: val ?? 10 })
                                   }
@@ -572,7 +645,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                         className="px-2.5 py-1 rounded-lg btn-ghost text-[11px] inline-flex items-center gap-1"
                       >
                         <Plus className="w-3 h-3" />
-                        <span>加一組</span>
+                        <span>{bi('加一組', '+ Add Set')}</span>
                       </button>
                     </div>
                   );
@@ -585,7 +658,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
           <div className="elevated-panel p-3.5 space-y-2.5">
             <div className="font-bold text-sm flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-[var(--accent)]" />
-              <span>3. 勾選／搜尋昨天做過的動作</span>
+              <span>{bi('3. 勾選／搜尋昨天做過的動作', '3. Pick Exercises Completed')}</span>
             </div>
 
             <div className="relative">
@@ -594,7 +667,10 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="搜尋動作（如：引體 / 下拉 / 划船 / 槓鈴...）"
+                placeholder={bi(
+                  '搜尋動作（如：引體 / 下拉 / 划船 / 槓鈴...）',
+                  'Search exercises (e.g. Pull-Up / Row / Bench Press...)'
+                )}
                 className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] pl-9 pr-3 py-2 text-xs"
               />
             </div>
@@ -609,7 +685,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                     : 'btn-ghost'
                 }`}
               >
-                全部
+                {bi('全部', 'All')}
               </button>
               {MUSCLE_GROUP_ORDER.map((gid) => (
                 <button
@@ -622,7 +698,7 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                       : 'btn-ghost'
                   }`}
                 >
-                  {MUSCLE_GROUPS[gid].nameZh}
+                  {getMuscleGroupName(gid, lang)}
                 </button>
               ))}
             </div>
@@ -632,6 +708,8 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                 const count = loggedExercises.filter(
                   (x) => x.exerciseId === ex.id
                 ).length;
+                const exTitle = getExerciseTitle(ex, lang);
+                const exSub = getExerciseSubtitle(ex, lang);
                 return (
                   <button
                     key={ex.id}
@@ -643,21 +721,23 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
                       <ExerciseThumbnail exercise={ex} size="sm" />
                       <div className="min-w-0">
                         <div className="font-semibold text-xs truncate">
-                          {ex.nameZh}
+                          {exTitle}
                         </div>
-                        <div className="text-[10px] text-[var(--text-secondary)] truncate">
-                          {ex.nameEn}
-                        </div>
+                        {exSub && (
+                          <div className="text-[10px] text-[var(--text-secondary)] truncate">
+                            {exSub}
+                          </div>
+                        )}
                       </div>
                     </div>
                     {count > 0 ? (
                       <span className="px-2 py-1 rounded-lg bg-[var(--ok-soft)] text-[var(--ok)] text-[11px] font-bold inline-flex items-center gap-1 shrink-0">
                         <Check className="w-3 h-3" />
-                        <span>已加 {count}</span>
+                        <span>{bi(`已加 ${count}`, `Added (${count})`)}</span>
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 rounded-lg btn-accent text-[11px] shrink-0">
-                        ＋加入
+                        {bi('＋加入', '+ Add')}
                       </span>
                     )}
                   </button>
@@ -668,13 +748,16 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
 
           <div className="space-y-1">
             <label className="text-[11px] text-[var(--text-secondary)] block">
-              訓練備註（選填）
+              {bi('訓練備註（選填）', 'Session Notes (Optional)')}
             </label>
             <input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="例：昨天自己練的背部課表，手感很好"
+              placeholder={bi(
+                '例：昨天自己練的背部課表，手感很好',
+                'e.g. Solo back session yesterday, solid pump'
+              )}
               className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 text-xs"
             />
           </div>
@@ -693,14 +776,17 @@ export const PastWorkoutModal: React.FC<PastWorkoutModalProps> = ({
             onClick={onClose}
             className="px-4 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
           >
-            取消
+            {bi('取消', 'Cancel')}
           </button>
           <button
             type="button"
             onClick={handleSave}
             className="flex-1 py-2.5 rounded-xl btn-accent text-sm font-bold"
           >
-            儲存補登紀錄並更新恢復熱圖
+            {bi(
+              '儲存補登紀錄並更新恢復熱圖',
+              'Save Backfill & Update Recovery Map'
+            )}
           </button>
         </div>
       </div>

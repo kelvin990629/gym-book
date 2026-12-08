@@ -26,12 +26,20 @@ import { PastWorkoutModal } from '../components/PastWorkoutModal';
 import { PlateCalculatorModal } from '../components/PlateCalculatorModal';
 import { SubstituteModal } from '../components/SubstituteModal';
 import { WorkoutSummaryModal } from '../components/WorkoutSummaryModal';
-import { SET_TYPE_LABELS } from '../data/exercises';
+import { getSetTypeInfo } from '../data/exercises';
+import {
+  getDayNameById,
+  getRoutineDayFocus,
+  getRoutineDayName,
+  getRoutineItemNote,
+  getRoutineName,
+} from '../data/templatesEn';
 import { db } from '../db/database';
 import {
   getRecommendedPrescription,
   suggestNextTarget,
 } from '../engine/prescription';
+import { getExerciseSubtitle, getExerciseTitle, useLanguage } from '../i18n';
 import {
   ActiveSession,
   AppTab,
@@ -44,7 +52,7 @@ import {
   UserProfile,
   WorkoutLog,
 } from '../types';
-import { CARDIO_PRESETS } from '../utils/cardio';
+import { getCardioLabel } from '../utils/cardio';
 import {
   computeWorkoutTotals,
   formatDuration,
@@ -99,6 +107,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   onStopRestTimer,
   onNavigate,
 }) => {
+  const { lang, locale, bi } = useLanguage();
   const [elapsedSec, setElapsedSec] = useState(0);
   const [expandedGuideExId, setExpandedGuideExId] = useState<string | null>(null);
   const [detailExercise, setDetailExercise] = useState<Exercise | null>(null);
@@ -151,8 +160,8 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   const startBlankSession = async () => {
     await db.activeSession.put({
       id: 'current',
-      routineName: '自由訓練',
-      dayName: `自由重訓 · ${new Date().toLocaleDateString('zh-TW')}`,
+      routineName: bi('自由訓練', 'Free Workout'),
+      dayName: `${bi('自由重訓', 'Freestyle Lift')} · ${new Date().toLocaleDateString(locale)}`,
       startedAt: Date.now(),
       exercises: [],
     });
@@ -262,7 +271,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   const handleAddExercise = async (ex: Exercise) => {
     if (!activeSession) return;
     const prev = getPreviousExercisePerformance(workoutLogs, ex.id);
-    const rx = getRecommendedPrescription(ex, profile);
+    const rx = getRecommendedPrescription(ex, profile, lang);
     const prevWorking = prev?.exercise.sets.filter(
       (s) => s.completed && s.setType !== 'warmup'
     );
@@ -308,7 +317,8 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
     const { newPrNames, baselinePrNames } = evaluateSessionPrs(
       activeSession.exercises,
       workoutLogs,
-      allExercisesMap
+      allExercisesMap,
+      lang
     );
 
     const log: WorkoutLog = {
@@ -360,10 +370,13 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-              開始今日重訓紀錄
+              {bi('開始今日重訓紀錄', 'Start Training Session')}
             </h1>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              自動帶入上次重量與漸進目標、一鍵展開姿勢修正卡、完訓自動計 PR 與支援 Apple Watch 同步
+              {bi(
+                '自動帶入上次重量與漸進目標、一鍵展開姿勢修正卡、完訓自動計 PR 與支援 Apple Watch 同步',
+                'Auto-fills previous loads with progression targets, 1-tap form checks, PR detection & Apple Watch sync'
+              )}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -373,7 +386,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
               className="px-3.5 py-2.5 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <CalendarClock className="w-4 h-4 text-[var(--accent)]" />
-              <span>補登過往訓練</span>
+              <span>{bi('補登過往訓練', 'Backfill Past Session')}</span>
             </button>
             <button
               type="button"
@@ -381,7 +394,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
               className="px-3.5 py-2.5 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Flame className="w-4 h-4 text-[var(--warn)]" />
-              <span>紀錄有氧</span>
+              <span>{bi('紀錄有氧', 'Log Cardio')}</span>
             </button>
             <button
               type="button"
@@ -389,7 +402,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
               className="px-4 py-2.5 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>空白自由訓練</span>
+              <span>{bi('空白自由訓練', 'Freestyle Session')}</span>
             </button>
           </div>
         </div>
@@ -403,7 +416,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 onClick={() => onNavigate('progress')}
                 className="font-bold underline shrink-0"
               >
-                前往進度查看
+                {bi('前往進度查看', 'View Progress')}
               </button>
             )}
           </div>
@@ -415,9 +428,9 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             <div key={routine.id} className="surface-card p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h2 className="font-bold text-sm">{routine.name}</h2>
+                  <h2 className="font-bold text-sm">{getRoutineName(routine, lang)}</h2>
                   <p className="text-[11px] text-[var(--text-secondary)]">
-                    每週 {routine.days.length} 天
+                    {bi(`每週 ${routine.days.length} 天`, `${routine.days.length} days / week`)}
                   </p>
                 </div>
               </div>
@@ -430,9 +443,12 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                     className="elevated-panel p-3 text-left hover:border-[var(--accent)] transition flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="font-semibold text-xs truncate">{day.name}</div>
+                      <div className="font-semibold text-xs truncate">
+                        {getRoutineDayName(day, lang)}
+                      </div>
                       <div className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                        {day.exercises.length} 個動作 · {day.focusZh}
+                        {day.exercises.length} {bi('個動作', 'exercises')} ·{' '}
+                        {getRoutineDayFocus(day, lang)}
                       </div>
                     </div>
                     <span className="w-8 h-8 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shrink-0">
@@ -448,7 +464,9 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         {/* Recent History */}
         {recentLogs.length > 0 && (
           <div className="surface-card p-4 space-y-3">
-            <h2 className="font-bold text-sm">最近訓練歷史（點擊可展開明細）</h2>
+            <h2 className="font-bold text-sm">
+              {bi('最近訓練歷史（點擊可展開明細）', 'Recent Sessions (Tap to expand)')}
+            </h2>
             <div className="space-y-2">
               {recentLogs.map((log) => {
                 const expanded = expandedLogId === log.id;
@@ -466,9 +484,11 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                         className="text-left flex-1 min-w-0 flex items-center gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="font-semibold truncate">{log.dayName}</div>
+                          <div className="font-semibold truncate">
+                            {getDayNameById(log.dayId, log.dayName, lang)}
+                          </div>
                           <div className="text-[11px] text-[var(--text-secondary)]">
-                            {new Date(log.startedAt).toLocaleString('zh-TW')} ·{' '}
+                            {new Date(log.startedAt).toLocaleString(locale)} ·{' '}
                             {formatDuration(log.durationSec)}
                           </div>
                         </div>
@@ -481,17 +501,20 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
 
                       <div className="flex items-center gap-2.5 shrink-0">
                         <div className="font-mono-num text-right">
-                          <div className="font-bold">{log.totalWorkingSets} 正式組</div>
+                          <div className="font-bold">
+                            {log.totalWorkingSets} {bi('正式組', 'working sets')}
+                          </div>
                           <div className="text-[11px] text-[var(--text-secondary)]">
-                            總容量 {formatWeight(log.totalVolumeKg, profile.weightUnit)}
+                            {bi('總容量', 'Vol')}{' '}
+                            {formatWeight(log.totalVolumeKg, profile.weightUnit)}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteLogId(log.id)}
                           className="p-1.5 rounded-lg btn-ghost text-[var(--danger)]"
-                          title="刪除此筆訓練紀錄"
-                          aria-label="刪除此筆訓練紀錄"
+                          title={bi('刪除此筆訓練紀錄', 'Delete session log')}
+                          aria-label={bi('刪除此筆訓練紀錄', 'Delete session log')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -502,7 +525,8 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                       <div className="pt-2 border-t border-[var(--border-subtle)] space-y-1.5 text-[11px]">
                         {log.notes && (
                           <p className="text-[var(--info)] bg-[var(--info-soft)] px-2.5 py-1.5 rounded-lg">
-                            筆記：{log.notes}
+                            {bi('筆記：', 'Notes: ')}
+                            {log.notes}
                           </p>
                         )}
                         {log.exercises.map((lex) => {
@@ -515,13 +539,17 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               className="flex flex-wrap items-baseline justify-between gap-2 bg-[var(--bg-surface)] px-2.5 py-1.5 rounded-lg"
                             >
                               <span className="font-semibold text-[var(--text-primary)]">
-                                {def?.nameZh ?? lex.exerciseId}
+                                {def ? getExerciseTitle(def, lang) : lex.exerciseId}
                               </span>
                               <span className="font-mono-num text-[var(--text-secondary)]">
                                 {doneSets
                                   .map(
                                     (s) =>
-                                      `${s.setType === 'warmup' ? '[暖]' : ''}${toDisplayWeight(
+                                      `${
+                                        s.setType === 'warmup'
+                                          ? bi('[暖]', '[W]')
+                                          : ''
+                                      }${toDisplayWeight(
                                         s.weightKg,
                                         profile.weightUnit
                                       )}${profile.weightUnit}×${s.reps}`
@@ -548,9 +576,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   <AlertTriangle className="w-5 h-5" />
                 </div>
                 <div className="space-y-1">
-                  <h2 className="font-bold text-base">刪除訓練紀錄</h2>
+                  <h2 className="font-bold text-base">
+                    {bi('刪除訓練紀錄', 'Delete Workout Record')}
+                  </h2>
                   <p className="text-xs text-[var(--text-secondary)]">
-                    確定要永久刪除此筆訓練紀錄嗎？刪除後會同步重算熱圖恢復率與 1RM 歷史曲線。
+                    {bi(
+                      '確定要永久刪除此筆訓練紀錄嗎？刪除後會同步重算熱圖恢復率與 1RM 歷史曲線。',
+                      'Permanently delete this log? Recovery heatmaps and 1RM trend curves will recalculate.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -560,7 +593,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   onClick={() => setConfirmDeleteLogId(null)}
                   className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
                 >
-                  取消
+                  {bi('取消', 'Cancel')}
                 </button>
                 <button
                   type="button"
@@ -571,7 +604,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   }}
                   className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
                 >
-                  確定刪除
+                  {bi('確定刪除', 'Delete')}
                 </button>
               </div>
             </div>
@@ -606,7 +639,10 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             onSaved={(log) => {
               setShowPastModal(false);
               setPastToast(
-                `已補登「${log.dayName}」過往紀錄！肌群恢復狀態與近 7 日組數已同步更新`
+                bi(
+                  `已補登「${log.dayName}」過往紀錄！肌群恢復狀態與近 7 日組數已同步更新`,
+                  `Backfilled "${log.dayName}"! Muscle recovery % and 7-day volume updated.`
+                )
               );
               window.setTimeout(() => setPastToast(null), 5000);
             }}
@@ -622,10 +658,16 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             onSaved={(saved) => {
               setCardioModalState(null);
               setPastToast(
-                `已紀錄「${CARDIO_PRESETS[saved.type].labelZh}」有氧燃脂（${Math.max(
-                  1,
-                  Math.round(saved.durationSec / 60)
-                )} 分鐘 · 約 ${saved.estimatedCalories} kcal）！`
+                bi(
+                  `已紀錄「${getCardioLabel(saved.type, lang)}」有氧燃脂（${Math.max(
+                    1,
+                    Math.round(saved.durationSec / 60)
+                  )} 分鐘 · 約 ${saved.estimatedCalories} kcal）！`,
+                  `Logged "${getCardioLabel(saved.type, lang)}" (${Math.max(
+                    1,
+                    Math.round(saved.durationSec / 60)
+                  )} min · ~${saved.estimatedCalories} kcal)!`
+                )
               );
               window.setTimeout(() => setPastToast(null), 5000);
             }}
@@ -654,11 +696,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
       <div className="surface-card p-3.5 sticky top-14 sm:top-2 z-20 shadow-lg flex flex-wrap items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="text-xs text-[var(--accent)] font-semibold truncate">
-            訓練進行中 · {activeSession.dayName}
+            {bi('訓練進行中', 'Active Session')} ·{' '}
+            {getDayNameById(activeSession.dayId, activeSession.dayName, lang)}
           </div>
           <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)] font-mono-num mt-0.5">
             <span>⏱ {formatDuration(elapsedSec)}</span>
-            <span>✅ {liveTotals.totalWorkingSets} 組</span>
+            <span>
+              ✅ {liveTotals.totalWorkingSets} {bi('組', 'sets')}
+            </span>
             <span>🏋️ {formatWeight(liveTotals.totalVolumeKg, profile.weightUnit)}</span>
           </div>
         </div>
@@ -668,7 +713,8 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             type="button"
             onClick={() => setPlateCalcWeight(profile.weightUnit === 'kg' ? 60 : 135)}
             className="p-2 rounded-xl btn-ghost text-xs"
-            title="槓片計算器"
+            title={bi('槓片計算器', 'Plate Calculator')}
+            aria-label={bi('槓片計算器', 'Plate Calculator')}
           >
             <Calculator className="w-4 h-4" />
           </button>
@@ -677,7 +723,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             onClick={() => setConfirmCancelOpen(true)}
             className="px-3 py-2 rounded-xl btn-ghost text-xs text-[var(--danger)]"
           >
-            放棄
+            {bi('放棄', 'Discard')}
           </button>
           <button
             type="button"
@@ -687,7 +733,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             }}
             className="px-4 py-2 rounded-xl btn-accent text-xs font-bold"
           >
-            完成訓練
+            {bi('完成訓練', 'Finish')}
           </button>
         </div>
       </div>
@@ -697,7 +743,10 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         <div className="surface-card p-8 text-center space-y-3">
           <Dumbbell className="w-8 h-8 text-[var(--accent)] mx-auto" />
           <p className="text-sm text-[var(--text-secondary)]">
-            目前尚未加入動作，點擊下方按鈕新增今日第一個訓練動作！
+            {bi(
+              '目前尚未加入動作，點擊下方按鈕新增今日第一個訓練動作！',
+              'No exercises in this session yet — tap below to add your first movement!'
+            )}
           </p>
         </div>
       ) : (
@@ -707,15 +756,29 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             if (!ex) return null;
             const ov = overridesMap[ex.id];
             const prev = getPreviousExercisePerformance(workoutLogs, ex.id);
-            const rx = getRecommendedPrescription(ex, profile);
+            const rx = getRecommendedPrescription(ex, profile, lang);
             const prog = suggestNextTarget(
               ex,
               prev?.exercise,
               rx.repMin,
               rx.repMax,
-              profile.weightUnit
+              profile.weightUnit,
+              lang
             );
             const isGuideOpen = expandedGuideExId === lex.id;
+            const exTitle = getExerciseTitle(ex, lang);
+            const exSub = getExerciseSubtitle(ex, lang);
+            const matchedRoutineItem = activeSession.routineId
+              ? routines
+                  .find((r) => r.id === activeSession.routineId)
+                  ?.days.find((d) => d.id === activeSession.dayId)
+                  ?.exercises.find((it) => it.exerciseId === lex.exerciseId)
+              : undefined;
+            const lexNote = getRoutineItemNote(matchedRoutineItem ?? lex, lang);
+            const displayLexNote =
+              lang === 'en' && lexNote && /[\u4e00-\u9fff]/.test(lexNote)
+                ? undefined
+                : lexNote;
 
             return (
               <div key={lex.id} className="surface-card p-3.5 space-y-3">
@@ -725,32 +788,33 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                     type="button"
                     onClick={() => setDetailExercise(ex)}
                     className="flex items-center gap-3 min-w-0 text-left flex-1 group focus:outline-none"
-                    title="開啟完整動作百科與個人器材筆記"
+                    title={bi('開啟完整動作百科與個人器材筆記', 'Open full exercise guide & notes')}
                   >
                     <ExerciseThumbnail exercise={ex} size="sm" />
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-bold text-base truncate group-hover:text-[var(--accent)] transition">
-                          {ex.nameZh}
+                          {exTitle}
                         </h3>
                         {ex.equipment === 'bodyweight' && (
                           <span className="px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-secondary)] text-[10px] font-medium">
-                            自重+負重
+                            {bi('自重+負重', 'BW + Load')}
                           </span>
                         )}
                         {lex.supersetGroup && (
                           <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px] font-bold">
-                            超級組 {lex.supersetGroup}
+                            {bi('超級組', 'Superset')} {lex.supersetGroup}
                           </span>
                         )}
                       </div>
                       <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                        {ex.nameEn} · 點擊檢視完整細節/影片
+                        {exSub ? `${exSub} · ` : ''}
+                        {bi('點擊檢視完整細節/影片', 'Tap for full form guide & cues')}
                       </div>
-                      {(ov?.seatSetting || ov?.gripSetting || lex.note) && (
+                      {(ov?.seatSetting || ov?.gripSetting || displayLexNote) && (
                         <div className="text-[11px] text-[var(--info)] pt-0.5">
                           📌{' '}
-                          {[ov?.seatSetting, ov?.gripSetting, lex.note]
+                          {[ov?.seatSetting, ov?.gripSetting, displayLexNote]
                             .filter(Boolean)
                             .join(' · ')}
                         </div>
@@ -769,7 +833,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                       }`}
                     >
                       <Info className="w-3.5 h-3.5" />
-                      <span>姿勢與錯誤</span>
+                      <span>{bi('姿勢與錯誤', 'Form & Fixes')}</span>
                       {isGuideOpen ? (
                         <ChevronUp className="w-3 h-3" />
                       ) : (
@@ -781,7 +845,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                       type="button"
                       onClick={() => setSubTarget({ loggedExId: lex.id, exercise: ex })}
                       className="p-1.5 rounded-lg btn-ghost"
-                      title="器材被佔用？一鍵替換"
+                      title={bi('器材被佔用？一鍵替換', 'Equipment taken? Swap exercise')}
                     >
                       <ArrowRightLeft className="w-3.5 h-3.5" />
                     </button>
@@ -797,7 +861,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                         });
                       }}
                       className="p-1.5 rounded-lg btn-ghost text-[var(--danger)]"
-                      title="移除此動作"
+                      title={bi('移除此動作', 'Remove exercise')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -825,19 +889,22 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 {/* Sets Table */}
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-12 gap-1.5 text-[10px] text-[var(--text-muted)] px-1">
-                    <div className="col-span-2">組別</div>
+                    <div className="col-span-2">{bi('組別', 'Set')}</div>
                     <div className="col-span-4 text-center">
                       {ex.equipment === 'bodyweight'
-                        ? `外加負重 (${profile.weightUnit})`
-                        : `重量 (${profile.weightUnit})`}
+                        ? bi(
+                            `外加負重 (${profile.weightUnit})`,
+                            `Added (${profile.weightUnit})`
+                          )
+                        : bi(`重量 (${profile.weightUnit})`, `Weight (${profile.weightUnit})`)}
                     </div>
-                    <div className="col-span-3 text-center">次數</div>
+                    <div className="col-span-3 text-center">{bi('次數', 'Reps')}</div>
                     <div className="col-span-1 text-center">RIR</div>
-                    <div className="col-span-2 text-right">完成</div>
+                    <div className="col-span-2 text-right">{bi('完成', 'Done')}</div>
                   </div>
 
                   {lex.sets.map((s, idx) => {
-                    const badge = SET_TYPE_LABELS[s.setType];
+                    const badge = getSetTypeInfo(s.setType, lang);
                     const dispW = toDisplayWeight(s.weightKg, profile.weightUnit);
                     const nextType =
                       SET_TYPE_CYCLE[
@@ -861,7 +928,10 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               handleSetPatch(lex.id, s.id, { setType: nextType })
                             }
                             className={`px-1.5 py-1 rounded border text-[11px] font-bold ${badge.badgeClass}`}
-                            title="點擊切換組別（正式／暖身／遞減／超級／力竭）"
+                            title={bi(
+                              '點擊切換組別（正式／暖身／遞減／超級／力竭）',
+                              'Tap to cycle set type (Working / Warm-up / Drop / Failure)'
+                            )}
                           >
                             {s.setType === 'working' ? idx + 1 : badge.short}
                           </button>
@@ -870,7 +940,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               type="button"
                               onClick={() => handleDeleteSet(lex.id, s.id)}
                               className="text-[var(--text-muted)] hover:text-[var(--danger)] p-0.5"
-                              title="刪除此組"
+                              title={bi('刪除此組', 'Delete set')}
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -890,7 +960,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               })
                             }
                             className="w-6 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
-                            aria-label="減少重量"
+                            aria-label={bi('減少重量', 'Decrease weight')}
                           >
                             -
                           </button>
@@ -900,7 +970,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                             min={0}
                             max={1000}
                             placeholder="0"
-                            ariaLabel={`${ex.nameZh} 第 ${idx + 1} 組重量`}
+                            ariaLabel={`${exTitle} ${bi(`第 ${idx + 1} 組重量`, `Set ${idx + 1} weight`)}`}
                             onCommit={(val) =>
                               void handleSetPatch(lex.id, s.id, {
                                 weightKg: fromInputWeight(val ?? 0, profile.weightUnit),
@@ -919,7 +989,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               })
                             }
                             className="w-6 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
-                            aria-label="增加重量"
+                            aria-label={bi('增加重量', 'Increase weight')}
                           >
                             +
                           </button>
@@ -935,7 +1005,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               })
                             }
                             className="w-5 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
-                            aria-label="減少次數"
+                            aria-label={bi('減少次數', 'Decrease reps')}
                           >
                             -
                           </button>
@@ -945,7 +1015,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                             min={0}
                             max={500}
                             placeholder="0"
-                            ariaLabel={`${ex.nameZh} 第 ${idx + 1} 組次數`}
+                            ariaLabel={`${exTitle} ${bi(`第 ${idx + 1} 組次數`, `Set ${idx + 1} reps`)}`}
                             onCommit={(val) =>
                               void handleSetPatch(lex.id, s.id, { reps: val ?? 0 })
                             }
@@ -957,7 +1027,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                               handleSetPatch(lex.id, s.id, { reps: s.reps + 1 })
                             }
                             className="w-5 h-8 rounded bg-[var(--bg-surface)] text-xs font-bold text-[var(--text-secondary)] shrink-0"
-                            aria-label="增加次數"
+                            aria-label={bi('增加次數', 'Increase reps')}
                           >
                             +
                           </button>
@@ -972,7 +1042,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                             min={0}
                             max={6}
                             placeholder="1"
-                            ariaLabel={`${ex.nameZh} 第 ${idx + 1} 組 RIR`}
+                            ariaLabel={`${exTitle} ${bi(`第 ${idx + 1} 組 RIR`, `Set ${idx + 1} RIR`)}`}
                             onCommit={(val) =>
                               void handleSetPatch(lex.id, s.id, { rir: val })
                             }
@@ -992,7 +1062,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                                 ? 'bg-[var(--ok)] text-black'
                                 : 'bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--accent)]'
                             }`}
-                            aria-label="標記完成此組"
+                            aria-label={bi('標記完成此組', 'Mark set complete')}
                           >
                             <Check className="w-4 h-4" />
                           </button>
@@ -1011,16 +1081,19 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                       className="px-3 py-1.5 rounded-lg btn-ghost text-xs inline-flex items-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>加一組</span>
+                      <span>{bi('加一組', '+ Add Set')}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => handleAddWarmupSet(lex.id)}
                       className="px-2.5 py-1.5 rounded-lg btn-ghost text-xs inline-flex items-center gap-1 text-[var(--text-secondary)]"
-                      title="於正式組前自動插入一組 50% 暖身重量"
+                      title={bi(
+                        '於正式組前自動插入一組 50% 暖身重量',
+                        'Insert a 50% warm-up set before working sets'
+                      )}
                     >
                       <Flame className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      <span>加暖身組</span>
+                      <span>{bi('加暖身組', '+ Warm-up')}</span>
                     </button>
                   </div>
                   {(ex.equipment === 'barbell' || ex.equipment === 'smith') && (
@@ -1035,7 +1108,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                       className="text-xs text-[var(--text-secondary)] hover:text-[var(--accent)] inline-flex items-center gap-1"
                     >
                       <Calculator className="w-3.5 h-3.5" />
-                      <span>算槓片</span>
+                      <span>{bi('算槓片', 'Plates')}</span>
                     </button>
                   )}
                 </div>
@@ -1052,7 +1125,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         className="w-full py-3 rounded-xl btn-ghost text-sm font-semibold flex items-center justify-center gap-2 border-dashed"
       >
         <Plus className="w-4 h-4 text-[var(--accent)]" />
-        <span>臨時新增動作到今日訓練</span>
+        <span>{bi('臨時新增動作到今日訓練', 'Add Exercise to Session')}</span>
       </button>
 
       {/* Confirm Cancel Workout Modal */}
@@ -1064,9 +1137,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-bold text-base">確定要放棄本次訓練？</h2>
+                <h2 className="font-bold text-base">
+                  {bi('確定要放棄本次訓練？', 'Discard Active Workout?')}
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  放棄後，這場未儲存的 {totalCompletedAllSets} 組已勾選紀錄將會清除且無法復原。
+                  {bi(
+                    `放棄後，這場未儲存的 ${totalCompletedAllSets} 組已勾選紀錄將會清除且無法復原。`,
+                    `Discarding will permanently erase all ${totalCompletedAllSets} checked set(s) in this session.`
+                  )}
                 </p>
               </div>
             </div>
@@ -1076,14 +1154,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 onClick={() => setConfirmCancelOpen(false)}
                 className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
               >
-                繼續訓練
+                {bi('繼續訓練', 'Keep Lifting')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmCancelWorkout}
                 className="flex-1 py-2.5 rounded-xl bg-[var(--danger)] text-white text-xs font-bold"
               >
-                確定放棄
+                {bi('確定放棄', 'Discard Session')}
               </button>
             </div>
           </div>
@@ -1095,10 +1173,13 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div className="surface-card w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-bold text-base">確認結束並儲存今日訓練</h2>
+              <h2 className="font-bold text-base">
+                {bi('確認結束並儲存今日訓練', 'Complete & Save Workout')}
+              </h2>
               <button
                 type="button"
                 onClick={() => setConfirmFinishOpen(false)}
+                aria-label={bi('關閉', 'Close')}
                 className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
               >
                 <X className="w-5 h-5" />
@@ -1107,19 +1188,25 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
 
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
               <div className="elevated-panel p-2.5">
-                <div className="text-[11px] text-[var(--text-secondary)]">訓練時長</div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  {bi('訓練時長', 'Duration')}
+                </div>
                 <div className="font-mono-num font-bold mt-0.5">
                   {formatDuration(elapsedSec)}
                 </div>
               </div>
               <div className="elevated-panel p-2.5">
-                <div className="text-[11px] text-[var(--text-secondary)]">已勾選組數</div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  {bi('已勾選組數', 'Completed Sets')}
+                </div>
                 <div className="font-mono-num font-bold mt-0.5">
                   {totalCompletedAllSets} / {totalPlannedSets}
                 </div>
               </div>
               <div className="elevated-panel p-2.5">
-                <div className="text-[11px] text-[var(--text-secondary)]">總容量</div>
+                <div className="text-[11px] text-[var(--text-secondary)]">
+                  {bi('總容量', 'Total Volume')}
+                </div>
                 <div className="font-mono-num font-bold mt-0.5">
                   {formatWeight(liveTotals.totalVolumeKg, profile.weightUnit)}
                 </div>
@@ -1128,19 +1215,28 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
 
             {totalCompletedAllSets === 0 && (
               <div className="rounded-xl border border-[var(--warn)]/40 bg-[var(--warn-soft)] p-3 text-xs text-[var(--warn)] leading-relaxed">
-                提醒：目前尚未勾選任何一組的右側「✓」完成按鈕！若只想取消練習可點右上角「放棄」，或返回勾選已完成的組數。
+                {bi(
+                  '提醒：目前尚未勾選任何一組的右側「✓」完成按鈕！若只想取消練習可點右上角「放棄」，或返回勾選已完成的組數。',
+                  'Reminder: No sets have been checked "✓" yet! Go back to check completed sets or click Discard above.'
+                )}
               </div>
             )}
 
             <div className="space-y-1.5 text-xs">
               <label className="text-[var(--text-secondary)] block">
-                今日訓練筆記（選填 · 狀態／痠痛感／下次微調）
+                {bi(
+                  '今日訓練筆記（選填 · 狀態／痠痛感／下次微調）',
+                  'Session Notes (optional · energy, pump, next progression)'
+                )}
               </label>
               <textarea
                 rows={2}
                 value={finishNotes}
                 onChange={(e) => setFinishNotes(e.target.value)}
-                placeholder="例：今天睡眠不錯，平板臥推 62.5kg 很穩，下次挑戰 65kg..."
+                placeholder={bi(
+                  '例：今天睡眠不錯，平板臥推 62.5kg 很穩，下次挑戰 65kg...',
+                  'e.g. Felt strong on flat bench 62.5kg — aiming for 65kg next week...'
+                )}
                 className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-2.5 text-xs"
               />
             </div>
@@ -1151,14 +1247,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 onClick={() => setConfirmFinishOpen(false)}
                 className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
               >
-                返回訓練
+                {bi('返回訓練', 'Resume')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmFinishWorkout}
                 className="flex-1 py-2.5 rounded-xl btn-accent text-xs font-bold"
               >
-                確定完訓並儲存
+                {bi('確定完訓並儲存', 'Finish & Save')}
               </button>
             </div>
           </div>
@@ -1214,40 +1310,47 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   autoFocus
                   value={addSearch}
                   onChange={(e) => setAddSearch(e.target.value)}
-                  placeholder="搜尋要新增的動作..."
+                  placeholder={bi('搜尋要新增的動作...', 'Search exercise to add...')}
                   className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] pl-9 pr-3 py-2 text-xs"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setAddExerciseOpen(false)}
+                aria-label={bi('關閉', 'Close')}
                 className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-3 overflow-y-auto space-y-2">
-              {addPickerList.slice(0, 60).map((ex) => (
-                <button
-                  key={ex.id}
-                  type="button"
-                  onClick={() => handleAddExercise(ex)}
-                  className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2.5"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <ExerciseThumbnail exercise={ex} size="sm" />
-                    <div className="min-w-0">
-                      <div className="font-semibold text-sm truncate">{ex.nameZh}</div>
-                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                        {ex.nameEn}
+              {addPickerList.slice(0, 60).map((ex) => {
+                const exTitle = getExerciseTitle(ex, lang);
+                const exSub = getExerciseSubtitle(ex, lang);
+                return (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => handleAddExercise(ex)}
+                    className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ExerciseThumbnail exercise={ex} size="sm" />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm truncate">{exTitle}</div>
+                        {exSub && (
+                          <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                            {exSub}
+                          </div>
+                        )}
                       </div>
                     </div>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">
-                    加入
-                  </span>
-                </button>
-              ))}
+                    <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">
+                      {bi('加入', 'Add')}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

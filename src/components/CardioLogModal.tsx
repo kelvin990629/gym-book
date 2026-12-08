@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Activity, Flame, HeartPulse, Info, Sparkles, Timer, X } from 'lucide-react';
 import { db } from '../db/database';
+import { useLanguage } from '../i18n';
 import { CardioLog, CardioType, UserProfile, WorkoutLog } from '../types';
 import {
   CARDIO_PRESETS,
   CARDIO_TYPE_ORDER,
   estimateCardioCalories,
+  getCardioPresetText,
 } from '../utils/cardio';
 import { combineLocalDateTime, toLocalDateTimeParts } from '../utils/session';
 import { NumericCellInput } from './NumericCellInput';
@@ -27,6 +29,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
   onSaved,
   onClose,
 }) => {
+  const { lang, bi } = useLanguage();
   const defaultType: CardioType = 'treadmill_incline_walk';
   const initialPreset = CARDIO_PRESETS[defaultType];
 
@@ -57,6 +60,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
   const [saving, setSaving] = useState(false);
 
   const preset = CARDIO_PRESETS[type];
+  const presetText = getCardioPresetText(type, lang);
 
   const handleSelectType = (nextType: CardioType) => {
     const nextPreset = CARDIO_PRESETS[nextType];
@@ -106,9 +110,10 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
         estimatedCalories: Math.max(1, Math.round(effectiveCalories)),
         inclinePct: preset.showInclineSpeed ? inclinePct : undefined,
         speedKmh: preset.showInclineSpeed ? speedKmh : undefined,
-        level: preset.showLevelFloors || type === 'stationary_bike' || type === 'rowing_machine'
-          ? level
-          : undefined,
+        level:
+          preset.showLevelFloors || type === 'stationary_bike' || type === 'rowing_machine'
+            ? level
+            : undefined,
         floors: preset.showLevelFloors ? floors : undefined,
         distanceKm: preset.showDistance ? distanceKm : undefined,
         avgHeartRate,
@@ -127,25 +132,33 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="surface-card w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-[var(--warn-soft)] text-[var(--warn)] flex items-center justify-center">
+        <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[var(--warn-soft)] text-[var(--warn)] flex items-center justify-center shrink-0">
               <Flame className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="font-bold text-base">紀錄有氧燃脂訓練</h2>
+            <div className="min-w-0">
+              <h2 className="font-bold text-base">
+                {bi('紀錄有氧燃脂訓練', 'Log Fat-Burn Cardio')}
+              </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
                 {linkedWorkoutLog
-                  ? `接續重訓：${linkedWorkoutLog.dayName}（自動連結本次訓練）`
-                  : '支援跑步機爬坡、樓梯機、慢跑等有氧，即時估算消脂耗能'}
+                  ? bi(
+                      `接續重訓：${linkedWorkoutLog.dayName}（自動連結本次訓練）`,
+                      `After lifting: ${linkedWorkoutLog.dayName} (auto-linked)`
+                    )
+                  : bi(
+                      '支援跑步機爬坡、樓梯機、慢跑等有氧，即時估算消脂耗能',
+                      'Incline walk, StairMaster, running & more with live calorie burn estimates'
+                    )}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="關閉視窗"
-            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
+            aria-label={bi('關閉視窗', 'Close modal')}
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)] shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -154,10 +167,12 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
         <form onSubmit={handleSave} className="p-4 overflow-y-auto space-y-4 text-xs flex-1">
           {/* Cardio Machine Selector */}
           <div className="space-y-2">
-            <div className="font-semibold text-[var(--text-secondary)]">選擇有氧器材／項目</div>
+            <div className="font-semibold text-[var(--text-secondary)]">
+              {bi('選擇有氧器材／項目', 'Select Cardio Machine / Activity')}
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {CARDIO_TYPE_ORDER.map((key) => {
-                const item = CARDIO_PRESETS[key];
+                const itemText = getCardioPresetText(key, lang);
                 const active = type === key;
                 return (
                   <button
@@ -171,16 +186,16 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
                     }`}
                   >
                     <div className="font-bold text-xs flex items-center justify-between gap-1">
-                      <span>{item.labelZh}</span>
+                      <span className="truncate">{itemText.label}</span>
                       {(key === 'treadmill_incline_walk' || key === 'stairmaster') && (
                         <span
-                          className={`text-[9px] px-1.5 py-0.5 rounded font-semibold ${
+                          className={`text-[9px] px-1.5 py-0.5 rounded font-semibold shrink-0 whitespace-nowrap ${
                             active
                               ? 'bg-black/20 text-[var(--accent-fg)]'
                               : 'bg-[var(--warn-soft)] text-[var(--warn)]'
                           }`}
                         >
-                          消脂熱門
+                          {bi('消脂熱門', 'Top Burn')}
                         </span>
                       )}
                     </div>
@@ -189,7 +204,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
                         active ? 'opacity-85' : 'text-[var(--text-secondary)]'
                       }`}
                     >
-                      {item.subtitleZh}
+                      {itemText.subtitle}
                     </div>
                   </button>
                 );
@@ -200,21 +215,23 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
           {/* Date & Time + Post Workout toggle */}
           <div className="elevated-panel p-3 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-semibold text-[var(--text-primary)]">日期與時段</span>
+              <span className="font-semibold text-[var(--text-primary)]">
+                {bi('日期與時段', 'Date & Time')}
+              </span>
               <div className="flex gap-1.5">
                 <button
                   type="button"
                   onClick={() => applyTimePreset(0)}
                   className="px-2.5 py-1 rounded-lg btn-ghost text-[11px]"
                 >
-                  剛完成
+                  {bi('剛完成', 'Just Now')}
                 </button>
                 <button
                   type="button"
                   onClick={() => applyTimePreset(-1)}
                   className="px-2.5 py-1 rounded-lg btn-ghost text-[11px]"
                 >
-                  昨天此時
+                  {bi('昨天此時', 'Yesterday')}
                 </button>
               </div>
             </div>
@@ -222,12 +239,14 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
               <input
                 type="date"
                 value={dateStr}
+                aria-label={bi('日期', 'Date')}
                 onChange={(e) => setDateStr(e.target.value)}
                 className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
               />
               <input
                 type="time"
                 value={timeStr}
+                aria-label={bi('時間', 'Time')}
                 onChange={(e) => setTimeStr(e.target.value)}
                 className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
               />
@@ -237,10 +256,13 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
                 type="checkbox"
                 checked={postWorkout}
                 onChange={(e) => setPostWorkout(e.target.checked)}
-                className="rounded accent-[var(--accent)] w-4 h-4"
+                className="rounded accent-[var(--accent)] w-4 h-4 shrink-0"
               />
               <span className="text-[var(--text-primary)] font-medium">
-                標記為「重訓後燃脂有氧」（肝醣先消耗後做有氧更利減脂）
+                {bi(
+                  '標記為「重訓後燃脂有氧」（肝醣先消耗後做有氧更利減脂）',
+                  'Post-Workout Fat Burn (post-lift cardio taps fat efficiently)'
+                )}
               </span>
             </label>
           </div>
@@ -250,7 +272,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-semibold flex items-center gap-1.5">
                 <Timer className="w-3.5 h-3.5 text-[var(--accent)]" />
-                時長與機台參數
+                {bi('時長與機台參數', 'Duration & Machine Settings')}
               </span>
               <div className="flex gap-1">
                 {DURATION_CHIPS.map((m) => (
@@ -273,7 +295,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <div>
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                  時長 (分鐘) *
+                  {bi('時長 (分鐘) *', 'Duration (min) *')}
                 </label>
                 <NumericCellInput
                   mode="integer"
@@ -281,6 +303,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
                   max={360}
                   allowEmpty={false}
                   value={durationMin}
+                  ariaLabel={bi('時長 (分鐘)', 'Duration (min)')}
                   onCommit={(v) => setDurationMin(v ?? 20)}
                   className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                 />
@@ -290,28 +313,30 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
                 <>
                   <div>
                     <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                      坡度 Incline (%)
+                      {bi('坡度 Incline (%)', 'Incline (%)')}
                     </label>
                     <NumericCellInput
                       mode="decimal"
                       min={0}
                       max={30}
-                      placeholder="例 12"
+                      placeholder={bi('例 12', 'e.g. 12')}
                       value={inclinePct}
+                      ariaLabel={bi('坡度 (%)', 'Incline (%)')}
                       onCommit={setInclinePct}
                       className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                     />
                   </div>
                   <div>
                     <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                      速度 Speed (km/h)
+                      {bi('速度 Speed (km/h)', 'Speed (km/h)')}
                     </label>
                     <NumericCellInput
                       mode="decimal"
                       min={1}
                       max={25}
-                      placeholder="例 4.8"
+                      placeholder={bi('例 4.8', 'e.g. 4.8')}
                       value={speedKmh}
+                      ariaLabel={bi('速度 (km/h)', 'Speed (km/h)')}
                       onCommit={setSpeedKmh}
                       className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                     />
@@ -324,14 +349,15 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
                 type === 'rowing_machine') && (
                 <div>
                   <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                    阻力 / 速度等級 (Lv.)
+                    {bi('阻力 / 速度等級 (Lv.)', 'Resistance Lv.')}
                   </label>
                   <NumericCellInput
                     mode="integer"
                     min={1}
                     max={25}
-                    placeholder="例 7"
+                    placeholder={bi('例 7', 'e.g. 7')}
                     value={level}
+                    ariaLabel={bi('阻力等級', 'Resistance Lv.')}
                     onCommit={setLevel}
                     className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                   />
@@ -341,14 +367,15 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
               {preset.showLevelFloors && (
                 <div>
                   <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                    總樓層數 Floors (選填)
+                    {bi('總樓層數 Floors (選填)', 'Floors (optional)')}
                   </label>
                   <NumericCellInput
                     mode="integer"
                     min={1}
                     max={500}
-                    placeholder="例 50"
+                    placeholder={bi('例 50', 'e.g. 50')}
                     value={floors}
+                    ariaLabel={bi('總樓層數', 'Floors')}
                     onCommit={setFloors}
                     className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                   />
@@ -358,14 +385,15 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
               {preset.showDistance && (
                 <div>
                   <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                    距離 (km · 選填)
+                    {bi('距離 (km · 選填)', 'Distance (km · optional)')}
                   </label>
                   <NumericCellInput
                     mode="decimal"
                     min={0.1}
                     max={100}
-                    placeholder="例 2.4"
+                    placeholder={bi('例 2.4', 'e.g. 2.4')}
                     value={distanceKm}
+                    ariaLabel={bi('距離 (km)', 'Distance (km)')}
                     onCommit={setDistanceKm}
                     className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                   />
@@ -375,14 +403,15 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
               <div>
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1 flex items-center gap-1">
                   <HeartPulse className="w-3 h-3 text-[var(--danger)]" />
-                  <span>平均心率 (bpm · 選填)</span>
+                  <span>{bi('平均心率 (bpm · 選填)', 'Avg HR (bpm · optional)')}</span>
                 </label>
                 <NumericCellInput
                   mode="integer"
                   min={50}
                   max={220}
-                  placeholder="例 135"
+                  placeholder={bi('例 135', 'e.g. 135')}
                   value={avgHeartRate}
+                  ariaLabel={bi('平均心率 (bpm)', 'Avg HR (bpm)')}
                   onCommit={setAvgHeartRate}
                   className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                 />
@@ -395,23 +424,27 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold text-[var(--warn)]">
                 <Sparkles className="w-4 h-4" />
-                <span>ACSM／METs 估算消耗熱量</span>
+                <span>{bi('ACSM／METs 估算消耗熱量', 'ACSM / METs Calorie Estimate')}</span>
               </div>
               <div className="font-mono-num text-base font-bold text-[var(--text-primary)]">
-                約 {effectiveCalories} kcal
+                {bi(`約 ${effectiveCalories} kcal`, `~${effectiveCalories} kcal`)}
               </div>
             </div>
             <div className="grid grid-cols-[1fr_auto] gap-2 items-center">
               <div>
                 <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
-                  如欲改用機台或 Apple Watch 顯示熱量，可直接微調 (kcal)
+                  {bi(
+                    '如欲改用機台或 Apple Watch 顯示熱量，可直接微調 (kcal)',
+                    'Optional: override with machine or Apple Watch reading (kcal)'
+                  )}
                 </label>
                 <NumericCellInput
                   mode="integer"
                   min={1}
                   max={3000}
-                  placeholder={`自動估算 ${autoCalories} kcal`}
+                  placeholder={bi(`自動估算 ${autoCalories} kcal`, `Auto ${autoCalories} kcal`)}
                   value={manualKcal}
+                  ariaLabel={bi('自訂消耗熱量 (kcal)', 'Manual calories (kcal)')}
                   onCommit={setManualKcal}
                   className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1.5 font-mono-num"
                 />
@@ -422,7 +455,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
                   onClick={() => setManualKcal(undefined)}
                   className="mt-4 px-2.5 py-1.5 rounded-lg btn-ghost text-[11px]"
                 >
-                  重設自動估算
+                  {bi('重設自動估算', 'Reset Auto')}
                 </button>
               )}
             </div>
@@ -431,18 +464,21 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
           {/* Machine Tip & Note */}
           <div className="rounded-xl bg-[var(--bg-elevated)]/80 border border-[var(--border-subtle)] p-2.5 flex items-start gap-2 text-[11px] text-[var(--text-secondary)] leading-relaxed">
             <Info className="w-3.5 h-3.5 text-[var(--info)] shrink-0 mt-0.5" />
-            <span>{preset.tipZh}</span>
+            <span>{presetText.tip}</span>
           </div>
 
           <div>
             <label className="text-[var(--text-secondary)] block mb-1">
-              備註（例：Zone 2 邊追劇完成、膝蓋無不適）
+              {bi(
+                '備註（例：Zone 2 邊追劇完成、膝蓋無不適）',
+                'Notes (e.g., Zone 2 steady pace, knees felt great)'
+              )}
             </label>
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="選填備註..."
+              placeholder={bi('選填備註...', 'Optional notes...')}
               className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-1.5"
             />
           </div>
@@ -453,7 +489,7 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
               onClick={onClose}
               className="flex-1 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
             >
-              取消
+              {bi('取消', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -461,7 +497,11 @@ export const CardioLogModal: React.FC<CardioLogModalProps> = ({
               className="flex-[1.5] py-2.5 rounded-xl btn-accent text-xs font-bold inline-flex items-center justify-center gap-1.5"
             >
               <Activity className="w-4 h-4" />
-              <span>{saving ? '儲存中...' : '儲存有氧燃脂紀錄'}</span>
+              <span>
+                {saving
+                  ? bi('儲存中...', 'Saving...')
+                  : bi('儲存有氧燃脂紀錄', 'Save Cardio Log')}
+              </span>
             </button>
           </div>
         </form>

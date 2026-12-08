@@ -1,4 +1,4 @@
-import { PostureIssueId } from '../types';
+import { AppLanguage, PostureIssueId } from '../types';
 
 export interface PostureRecommendedItem {
   exerciseId: string;
@@ -305,3 +305,188 @@ export const HOME_WEIGHT_STARTER_GUIDE = {
     '4. 紅線警示（出現立刻降重回徒手）：只要感覺脖子前側緊、肩膀頂起接近耳朵、或臀腿動作變成下腰痠痛，就代表重量太重，馬上減輕一點做回標準軌道！',
   ],
 };
+
+export const POSTURE_ISSUE_LABELS_EN: Record<PostureIssueId, string> = {
+  rounded_shoulders: 'Rounded Shoulders',
+  forward_head: 'Forward Head Posture',
+  anterior_pelvic_tilt: 'Anterior Pelvic Tilt',
+  pelvic_asymmetry: 'Uneven Shoulders / Core Instability',
+};
+
+interface PostureIssueEnMeta {
+  title: string;
+  subtitle: string;
+  selfCheck: string;
+  tightMuscles: string;
+  weakMuscles: string;
+  itemNotes: string[];
+}
+
+export const POSTURE_ISSUES_EN: Record<PostureIssueId, PostureIssueEnMeta> = {
+  rounded_shoulders: {
+    title: 'Rounded Shoulders / Upper Crossed Syndrome',
+    subtitle: 'Prolonged desk or phone hours pull shoulders forward and curve the upper back.',
+    selfCheck:
+      'Stand relaxed with arms hanging naturally: if your thumbs point noticeably inward or hands/head cannot touch a wall without arching your low back, rounded shoulders are present.',
+    tightMuscles: 'Pectoralis major/minor, anterior deltoids, and upper trapezius.',
+    weakMuscles: 'Mid/lower traps, rhomboids, infraspinatus (external rotators), and thoracic extensors.',
+    itemNotes: [
+      'Loosen stiff thoracic segments gently with 4-sec nasal breaths.',
+      'Hold 30–45s per side gently without shrugging or arching lower back.',
+      'Keep low back flush against wall and core braced; glide only as high as control allows.',
+      'Progress to holding 0.5–1.5 kg water bottles or light dumbbells once bodyweight sets feel effortless.',
+      'Tuck a small towel under your elbow; use a light bottle or 1–2 kg dumbbell to undo internal rotation.',
+    ],
+  },
+  forward_head: {
+    title: 'Forward Head / "Tech Neck"',
+    subtitle: 'Head drifts forward ahead of the shoulder line, straining neck extensors and upper traps.',
+    selfCheck:
+      'In a side-profile photo, check whether your earlobes sit over the middle of your shoulders — >2 cm forward indicates inhibited deep neck flexors.',
+    tightMuscles: 'Suboccipitals, upper trapezius, SCM, and levator scapulae.',
+    weakMuscles: 'Deep cervical flexors, mid/lower traps, and thoracic stabilizers.',
+    itemNotes: [
+      'Glide chin horizontally straight back and hold 5s (do not nod chin downward).',
+      'Draw head and upper ribcage smoothly back onto the wall midline.',
+      'Turn palms slightly upward to release upper traps and lats (log seconds).',
+      'Keep gaze slightly down for neutral neck alignment while strengthening mid back with light DBs.',
+    ],
+  },
+  anterior_pelvic_tilt: {
+    title: 'Anterior Pelvic Tilt / Lower Crossed Syndrome',
+    subtitle: 'Creates a protruding lower belly look and stiff lower back after standing long.',
+    selfCheck:
+      'Stand against a wall with heels 1 fist out: if a full fist slides easily behind your lower back with room to spare, anterior pelvic tilt is likely.',
+    tightMuscles: 'Iliopsoas (hip flexors), rectus femoris, and lumbar erector spinae.',
+    weakMuscles: 'Gluteus maximus, hamstrings, and transverse/lower abdominals.',
+    itemNotes: [
+      'Squeeze rear glute and tuck pelvis gently before leaning forward; 30–45s per side.',
+      'Glue lower back flat into the mat to activate posterior-tilt core control.',
+      'Pause 2s squeezing glutes at the top without arching low back; add DB or light barbell later.',
+      'Master hip hinge mechanics sliding dumbbells down thighs to sculpt hamstrings and glutes.',
+    ],
+  },
+  pelvic_asymmetry: {
+    title: 'Uneven Shoulders & Pelvic Asymmetry',
+    subtitle: 'Leg crossing, one-leg leaning, or single-shoulder bag carrying builds left-right imbalances.',
+    selfCheck:
+      'Face a mirror relaxed to see if collarbones or waistband heights tilt, or notice stronger wobbling on one side during a 20s single-leg balance.',
+    tightMuscles: 'Dominant-side quadratus lumborum, one-sided lat, and TFL.',
+    weakMuscles: 'Weak-side gluteus medius, obliques, and unilateral anti-rotation stabilizers.',
+    itemNotes: [
+      'Imagine balancing a glass of water across your back while extending opposite arm and leg slowly.',
+      'Start with the weaker leg first; never let the floating hip drop down.',
+      'Start on knees if needed (25–35s/side) to awaken weak-side obliques and glute med.',
+      'Use a single dumbbell at home to force the weaker scapular side to catch up.',
+    ],
+  },
+};
+
+export const HOME_PROGRESSION_LADDERS_EN: Record<
+  string,
+  {
+    title: string;
+    focusPosture: string;
+    bodyweightNote: string;
+    dumbbellNote: string;
+    barbellNote: string;
+  }
+> = {
+  ladder_back_posture: {
+    title: 'Upper-Back Posture & Shoulder Opening Chain',
+    focusPosture: 'Fixes rounded shoulders, tight chest & weak upper back',
+    bodyweightNote: 'Zero gear: master squeezing scapulae without shrugging or overarching low back (3 × 12).',
+    dumbbellNote: 'Start with 2–6 kg dumbbells per hand to build real mid-back thickness and tall posture.',
+    barbellNote: 'When ready for a light 10–20 kg barbell, load the full posterior chain at once.',
+  },
+  ladder_glute_pelvis: {
+    title: 'Pelvic Tilt Correction & Glute Shaping',
+    focusPosture: 'Relieves lower-back tightness & wakes up glutes',
+    bodyweightNote: 'Tuck tailbone gently and squeeze glutes for 2s at top with zero low-back ache.',
+    dumbbellNote: 'Progress to placing a 5–10 kg dumbbell over your hips on single-leg bridges.',
+    barbellNote: 'Rest upper back on a couch edge with a padded light barbell for fastest glute sculpting.',
+  },
+  ladder_squat_legs: {
+    title: 'Lower-Limb Stability & Knee Tracking Alignment',
+    focusPosture: 'Prevents knee valgus & tones thighs cleanly',
+    bodyweightNote: 'Practice bodyweight depth first keeping chest upright and knees tracking over toes.',
+    dumbbellNote: 'Hold 2–5 kg dumbbells for Bulgarian split squats — unbeatable home leg/glute ROI.',
+    barbellNote: 'Move to light barbell back squats once comfortable for full systemic strength.',
+  },
+  ladder_posterior_chain: {
+    title: 'Swan-Back Erector & Hamstring Chain',
+    focusPosture: 'Builds effortless upright stamina & glute-ham tie-in',
+    bodyweightNote: 'Quadruped bird-dog teaches extending hip and shoulder without twisting the spine.',
+    dumbbellNote: 'Slide 3–8 kg dumbbells down thighs for DB RDLs to own the hip hinge cleanly.',
+    barbellNote: 'Light empty-bar good mornings anchor deep erector stability and tall posture.',
+  },
+  ladder_upper_push: {
+    title: 'Posture-Safe Upper Pushing Support',
+    focusPosture: 'Balances upper-back work with strong shoulder-friendly pushing',
+    bodyweightNote: 'Start with hands elevated on a table edge or knees while keeping elbows tucked at 45°.',
+    dumbbellNote: 'Lie on a yoga mat for Dumbbell Floor Press — elbows touch down safely protecting shoulders.',
+    barbellNote: 'Use a bench and barbell later to log crisp symmetrical strength progression.',
+  },
+  ladder_core_cuff: {
+    title: 'Deep Transverse Core & Anti-Internal Rotation',
+    focusPosture: 'Tightens waist control & protects delicate shoulder joints',
+    bodyweightNote: '3 slow sets of Dead Bugs daily fix rib flare and lower-belly sag from the root.',
+    dumbbellNote: 'Side-lying external rotation with 1–2.5 kg pulls internally rotated shoulders back into place.',
+    barbellNote: 'Once shoulder mobility is open, light standing overhead presses forge upright core strength.',
+  },
+};
+
+export const HOME_WEIGHT_STARTER_GUIDE_EN = {
+  title: 'Bodyweight / Follow-Along Videos to Home Dumbbells & Barbells: 4 Safe Progression Rules',
+  tips: [
+    '1. Own Control Before Load: Only add 1–3 kg dumbbells after completing 12–15 bodyweight reps smoothly with zero neck tension, shrugging, or lower-back arching.',
+    '2. Best Home Gear: Adjustable dumbbells (1–10 kg) plus a 10–15 kg light studio barbell cover almost every posture & sculpting need at home.',
+    '3. Follow-Along + Progressive Logging: Keep using favorite YouTube routines! Simply switch exercises from Bodyweight to Dumbbell (2 kg) inside GymBook Video Studio to track progression.',
+    '4. Red-Line Form Rule: If the front of your neck strains, traps hike toward ears, or low back aches instead of glutes, lighten the load right back to strict form.',
+  ],
+};
+
+export function getPostureIssueLabel(id: PostureIssueId, lang: AppLanguage): string {
+  return lang === 'en' ? POSTURE_ISSUE_LABELS_EN[id] : POSTURE_ISSUE_LABELS[id];
+}
+
+export function getLocalizedPostureIssues(lang: AppLanguage) {
+  return POSTURE_ISSUES.map((issue) => {
+    const en = lang === 'en' ? POSTURE_ISSUES_EN[issue.id] : undefined;
+    return {
+      id: issue.id,
+      title: en?.title ?? issue.titleZh,
+      subtitle: en?.subtitle ?? issue.subtitleZh,
+      selfCheck: en?.selfCheck ?? issue.selfCheckZh,
+      tightMuscles: en?.tightMuscles ?? issue.tightMusclesZh,
+      weakMuscles: en?.weakMuscles ?? issue.weakMusclesZh,
+      dailyMinutes: issue.dailyMinutes,
+      recommendedItems: issue.recommendedItems.map((it, idx) => ({
+        ...it,
+        note: en?.itemNotes[idx] ?? it.noteZh,
+      })),
+    };
+  });
+}
+
+export function getLocalizedProgressionLadders(lang: AppLanguage) {
+  return HOME_PROGRESSION_LADDERS.map((lad) => {
+    const en = lang === 'en' ? HOME_PROGRESSION_LADDERS_EN[lad.id] : undefined;
+    return {
+      ...lad,
+      title: en?.title ?? lad.titleZh,
+      focusPosture: en?.focusPosture ?? lad.focusPostureZh,
+      bodyweightNote: en?.bodyweightNote ?? lad.bodyweightNoteZh,
+      dumbbellNote: en?.dumbbellNote ?? lad.dumbbellNoteZh,
+      barbellNote: en?.barbellNote ?? lad.barbellNoteZh,
+    };
+  });
+}
+
+export function getLocalizedHomeStarterGuide(lang: AppLanguage) {
+  if (lang === 'en') return HOME_WEIGHT_STARTER_GUIDE_EN;
+  return {
+    title: HOME_WEIGHT_STARTER_GUIDE.titleZh,
+    tips: HOME_WEIGHT_STARTER_GUIDE.tipsZh,
+  };
+}

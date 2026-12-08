@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { db } from '../db/database';
 import { formatTimestamp } from '../engine/videoExtractor';
+import { getExerciseTitle, useLanguage } from '../i18n';
 import {
   Exercise,
   ExerciseOverride,
@@ -47,12 +48,6 @@ interface VideoFollowAlongModalProps {
   onClose: () => void;
 }
 
-const EQUIPMENT_SHORT_LABELS: Record<'bodyweight' | 'dumbbell' | 'barbell', string> = {
-  bodyweight: '徒手',
-  dumbbell: '啞鈴',
-  barbell: '槓鈴',
-};
-
 export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
   workout,
   previousLogs,
@@ -63,6 +58,13 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
   onSavedLog,
   onClose,
 }) => {
+  const { lang, bi } = useLanguage();
+  const eqShortLabel = (eq: 'bodyweight' | 'dumbbell' | 'barbell') => {
+    if (eq === 'bodyweight') return bi('徒手', 'Bodyweight');
+    if (eq === 'dumbbell') return bi('啞鈴', 'Dumbbell');
+    return bi('槓鈴', 'Barbell');
+  };
+
   const latestPrevLog = useMemo(() => {
     const matching = previousLogs
       .filter((l) => l.videoWorkoutId === workout.id)
@@ -253,7 +255,12 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
               {workout.title}
             </h2>
             <div className="text-[11px] text-[var(--text-secondary)]">
-              已完成 <strong className="text-[var(--accent)]">{totalCompletedSets}</strong> 組 · 可隨時切換「徒手／啞鈴／槓鈴」紀錄加負重進展
+              {bi('已完成', 'Completed')}{' '}
+              <strong className="text-[var(--accent)]">{totalCompletedSets}</strong>{' '}
+              {bi(
+                '組 · 可隨時切換「徒手／啞鈴／槓鈴」紀錄加負重進展',
+                'sets · Toggle Bodyweight / Dumbbell / Barbell anytime to log added resistance'
+              )}
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -266,12 +273,12 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                 {showVideoPlayer ? (
                   <>
                     <ChevronUp className="w-3.5 h-3.5" />
-                    <span>收合影片</span>
+                    <span>{bi('收合影片', 'Hide Video')}</span>
                   </>
                 ) : (
                   <>
                     <ChevronDown className="w-3.5 h-3.5" />
-                    <span>展開影片</span>
+                    <span>{bi('展開影片', 'Show Video')}</span>
                   </>
                 )}
               </button>
@@ -283,7 +290,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                 onClose();
               }}
               className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
-              aria-label="關閉跟練"
+              aria-label={bi('關閉跟練', 'Close follow-along')}
             >
               <X className="w-5 h-5" />
             </button>
@@ -308,7 +315,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
           ) : (
             <div className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
               <span className="text-[var(--text-secondary)] truncate">
-                此來源連結採獨立視窗跟練播放：
+                {bi('此來源連結採獨立視窗跟練播放：', 'Open external link in a separate window to follow along:')}
               </span>
               <a
                 href={workout.videoUrl}
@@ -316,7 +323,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                 rel="noopener noreferrer"
                 className="px-3 py-1.5 rounded-lg btn-accent text-xs inline-flex items-center gap-1 shrink-0"
               >
-                <span>開啟訓練影片</span>
+                <span>{bi('開啟訓練影片', 'Open Video')}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
@@ -326,11 +333,13 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
           <div className="px-4 py-2 bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-[var(--accent)]" />
-              <span className="text-[var(--text-secondary)]">停留／休息倒數：</span>
+              <span className="text-[var(--text-secondary)]">
+                {bi('停留／休息倒數：', 'Hold / Rest Timer:')}
+              </span>
               <span className="font-mono-num font-bold text-sm text-[var(--accent)]">
                 {timerRemaining > 0
                   ? `${timerRemaining}s / ${timerTotal}s`
-                  : '待機中'}
+                  : bi('待機中', 'Idle')}
               </span>
             </div>
             <div className="flex items-center gap-1.5 flex-wrap">
@@ -351,7 +360,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                   className="px-2 py-1 rounded-lg bg-[var(--danger-soft)] text-[var(--danger)] text-[11px] inline-flex items-center gap-1"
                 >
                   <RotateCcw className="w-3 h-3" />
-                  <span>歸零</span>
+                  <span>{bi('歸零', 'Reset')}</span>
                 </button>
               )}
             </div>
@@ -369,6 +378,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
               (pe) => pe.exerciseItemId === lex.exerciseItemId || pe.nameZh === lex.nameZh
             );
             const prevBest = prevEx?.sets.find((s) => s.completed);
+            const displayExName = matchedEx ? getExerciseTitle(matchedEx, lang) : defItem?.nameEn && lang === 'en' ? defItem.nameEn : lex.nameZh;
 
             return (
               <div key={lex.exerciseItemId} className="elevated-panel p-3.5 space-y-2.5">
@@ -379,7 +389,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                         #{idx + 1}
                       </span>
                       <h3 className="font-bold text-sm text-[var(--text-primary)]">
-                        {lex.nameZh}
+                        {displayExName}
                       </h3>
                       {defItem?.timestampSec !== undefined && (
                         <button
@@ -390,7 +400,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                             setAutoplaySeek(true);
                           }}
                           className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-mono-num text-[11px] font-semibold inline-flex items-center gap-1 hover:brightness-110"
-                          title="跳轉影片至此動作起始畫面"
+                          title={bi('跳轉影片至此動作起始畫面', 'Jump video to this exercise timestamp')}
                         >
                           <Play className="w-2.5 h-2.5 fill-current" />
                           <span>{formatTimestamp(defItem.timestampSec)}</span>
@@ -401,14 +411,15 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-secondary)]">
                       {prevBest && (
                         <span className="text-[var(--info)]">
-                          上次紀錄：{EQUIPMENT_SHORT_LABELS[prevEx?.equipment ?? 'bodyweight']}{' '}
+                          {bi('上次紀錄：', 'Previous: ')}
+                          {eqShortLabel(prevEx?.equipment ?? 'bodyweight')}{' '}
                           {prevBest.weightKg > 0
                             ? `${toDisplayWeight(prevBest.weightKg, profile.weightUnit)}${profile.weightUnit} `
                             : ''}
                           ×{' '}
                           {defItem?.trackingMode === 'time'
-                            ? `${prevBest.durationSec ?? defItem.targetDurationSec ?? 45}秒`
-                            : `${prevBest.reps ?? defItem?.targetReps ?? 12}下`}
+                            ? `${prevBest.durationSec ?? defItem.targetDurationSec ?? 45}${bi('秒', 's')}`
+                            : `${prevBest.reps ?? defItem?.targetReps ?? 12}${bi('下', ' reps')}`}
                         </span>
                       )}
                     </div>
@@ -424,7 +435,9 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                         className="px-2 py-1 rounded-lg bg-[var(--info-soft)] border border-[var(--info)]/40 text-[var(--info)] text-[11px] font-semibold inline-flex items-center gap-1"
                       >
                         <Clock className="w-3 h-3" />
-                        <span>計時 {defItem.targetDurationSec ?? 45}s</span>
+                        <span>
+                          {bi('計時', 'Timer')} {defItem.targetDurationSec ?? 45}s
+                        </span>
                       </button>
                     )}
 
@@ -435,7 +448,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                         className="px-2 py-1 rounded-lg btn-ghost text-[11px] inline-flex items-center gap-1"
                       >
                         <Info className="w-3 h-3 text-[var(--accent)]" />
-                        <span>姿勢要領</span>
+                        <span>{bi('姿勢要領', 'Form Guide')}</span>
                       </button>
                     )}
                   </div>
@@ -455,7 +468,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                             : 'text-[var(--text-secondary)]'
                         }`}
                       >
-                        {EQUIPMENT_SHORT_LABELS[eq]}
+                        {eqShortLabel(eq)}
                       </button>
                     ))}
                   </div>
@@ -470,27 +483,31 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
 
                 {defItem?.formCueZh && !defItem.weightProgressionTipZh && (
                   <div className="text-[11px] text-[var(--text-secondary)]">
-                    要領：{defItem.formCueZh}
+                    {bi('要領：', 'Cue: ')}
+                    {defItem.formCueZh}
                   </div>
                 )}
 
                 {defItem?.commonMistakeZh && (
                   <div className="text-[11px] text-[var(--warn)]">
-                    ⚠️ 避雷注意：{defItem.commonMistakeZh}
+                    ⚠️ {bi('避雷注意：', 'Avoid: ')}
+                    {defItem.commonMistakeZh}
                   </div>
                 )}
 
                 {/* Sets */}
                 <div className="space-y-1.5">
                   <div className="grid grid-cols-12 gap-1.5 text-[10px] text-[var(--text-muted)] px-1">
-                    <div className="col-span-2">組別</div>
+                    <div className="col-span-2">{bi('組別', 'Set')}</div>
                     <div className="col-span-4 text-center">
-                      負重 ({profile.weightUnit} · 0=徒手)
+                      {bi(`負重 (${profile.weightUnit} · 0=徒手)`, `Load (${profile.weightUnit} · 0=BW)`)}
                     </div>
                     <div className="col-span-4 text-center">
-                      {defItem?.trackingMode === 'time' ? '維持秒數 (s)' : '完成次數'}
+                      {defItem?.trackingMode === 'time'
+                        ? bi('維持秒數 (s)', 'Hold Time (s)')
+                        : bi('完成次數', 'Reps')}
                     </div>
-                    <div className="col-span-2 text-right">完成</div>
+                    <div className="col-span-2 text-right">{bi('完成', 'Done')}</div>
                   </div>
 
                   {lex.sets.map((s, sIdx) => {
@@ -514,7 +531,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                               type="button"
                               onClick={() => removeSetRow(lex.exerciseItemId, s.id)}
                               className="text-[var(--text-muted)] hover:text-[var(--danger)] p-0.5"
-                              aria-label="刪除此組"
+                              aria-label={bi('刪除此組', 'Remove set')}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -527,8 +544,8 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                             value={dispW}
                             min={0}
                             max={300}
-                            placeholder="0 (徒手)"
-                            ariaLabel={`${lex.nameZh} 第 ${sIdx + 1} 組負重`}
+                            placeholder={bi('0 (徒手)', '0 (BW)')}
+                            ariaLabel={`${displayExName} ${bi(`第 ${sIdx + 1} 組負重`, `Set ${sIdx + 1} load`)}`}
                             onCommit={(val) =>
                               patchSet(lex.exerciseItemId, s.id, {
                                 weightKg: fromInputWeight(val ?? 0, profile.weightUnit),
@@ -544,9 +561,10 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                             value={isTime ? s.durationSec ?? 45 : s.reps ?? 12}
                             min={1}
                             max={600}
-                            ariaLabel={`${lex.nameZh} 第 ${sIdx + 1} 組${
-                              isTime ? '秒數' : '次數'
-                            }`}
+                            ariaLabel={`${displayExName} ${bi(
+                              `第 ${sIdx + 1} 組${isTime ? '秒數' : '次數'}`,
+                              `Set ${sIdx + 1} ${isTime ? 'seconds' : 'reps'}`
+                            )}`}
                             onCommit={(val) =>
                               patchSet(
                                 lex.exerciseItemId,
@@ -573,7 +591,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                                 ? 'bg-[var(--ok)] text-black'
                                 : 'bg-[var(--bg-elevated)] border border-[var(--border-strong)] text-[var(--text-secondary)]'
                             }`}
-                            aria-label="標記完成此組"
+                            aria-label={bi('標記完成此組', 'Mark set completed')}
                           >
                             <Check className="w-4 h-4" />
                           </button>
@@ -589,7 +607,7 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
                   className="px-2.5 py-1 rounded-lg btn-ghost text-[11px] inline-flex items-center gap-1"
                 >
                   <Plus className="w-3 h-3" />
-                  <span>加一組</span>
+                  <span>{bi('加一組', '+ Add Set')}</span>
                 </button>
               </div>
             );
@@ -597,13 +615,19 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
 
           <div className="space-y-1.5">
             <label className="text-[11px] text-[var(--text-secondary)] block">
-              今日跟練筆記（肩頸放鬆感／這次多拿了 2kg 的手感...）
+              {bi(
+                '今日跟練筆記（肩頸放鬆感／這次多拿了 2kg 的手感...）',
+                'Session Notes (neck/shoulder relief, added weight feel...)'
+              )}
             </label>
             <textarea
               rows={2}
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="記下今天的體態感受或下次預計加重的動作..."
+              placeholder={bi(
+                '記下今天的體態感受或下次預計加重的動作...',
+                'Note posture improvements or next weight increase...'
+              )}
               className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-2.5 text-xs"
             />
           </div>
@@ -619,14 +643,17 @@ export const VideoFollowAlongModal: React.FC<VideoFollowAlongModalProps> = ({
             }}
             className="px-4 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
           >
-            暫不儲存離開
+            {bi('暫不儲存離開', 'Leave Without Saving')}
           </button>
           <button
             type="button"
             onClick={handleFinishAndSave}
             className="flex-1 py-2.5 rounded-xl btn-accent text-sm font-bold"
           >
-            完成本次跟練並儲存紀錄（{totalCompletedSets} 組）
+            {bi(
+              `完成本次跟練並儲存紀錄（${totalCompletedSets} 組）`,
+              `Finish & Save Session (${totalCompletedSets} sets)`
+            )}
           </button>
         </div>
       </div>

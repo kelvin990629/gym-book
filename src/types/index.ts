@@ -92,12 +92,15 @@ export interface VolumeLandmarks {
   mrv: number;
 }
 
+export type AppLanguage = 'zh-TW' | 'en';
+
 export interface SubMuscleInfo {
   id: SubMuscleId;
   groupId: MuscleGroupId;
   nameZh: string;
   nameEn: string;
   functionZh: string;
+  functionEn?: string;
   recoveryHours: 48 | 60 | 72;
   landmarks: Record<ExperienceLevel, VolumeLandmarks>;
 }
@@ -107,6 +110,7 @@ export interface MuscleGroupInfo {
   nameZh: string;
   nameEn: string;
   shortDescZh: string;
+  shortDescEn?: string;
 }
 
 export interface CommonErrorItem {
@@ -166,6 +170,7 @@ export interface UserProfile {
   bodyWeightKg: number;
   heightCm?: number;
   theme: 'dark' | 'light';
+  language?: AppLanguage;
   defaultCompoundRestSec: number;
   defaultIsolationRestSec: number;
   appleShortcutName: string;

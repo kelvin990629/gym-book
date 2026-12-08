@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Dumbbell, Sparkles } from 'lucide-react';
+import { Dumbbell, Languages, Sparkles } from 'lucide-react';
 import { db } from '../db/database';
-import { ExperienceLevel, TrainingGoal, UserProfile } from '../types';
+import { setStoredLanguage, useLanguage } from '../i18n';
+import { AppLanguage, ExperienceLevel, TrainingGoal, UserProfile } from '../types';
 import { APP_VERSION } from '../utils/pwa';
 import { NumericCellInput } from './NumericCellInput';
 
@@ -14,6 +15,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   profile,
   onComplete,
 }) => {
+  const { lang: ctxLang, bi } = useLanguage();
+  const [language, setLanguage] = useState<AppLanguage>(profile.language ?? ctxLang);
   const [weightUnit, setWeightUnit] = useState<'kg' | 'lb'>(profile.weightUnit);
   const [goal, setGoal] = useState<TrainingGoal>(profile.goal);
   const [level, setLevel] = useState<ExperienceLevel>(profile.level);
@@ -21,8 +24,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [bodyWeightKg, setBodyWeightKg] = useState<number>(profile.bodyWeightKg);
   const [heightCm, setHeightCm] = useState<number | undefined>(profile.heightCm);
 
-  const handleSaveAndStart = async () => {
+  const handleSelectLanguage = async (nextLang: AppLanguage) => {
+    setLanguage(nextLang);
+    setStoredLanguage(nextLang);
     await db.profile.update('default', {
+      language: nextLang,
+      updatedAt: Date.now(),
+    });
+  };
+
+  const handleSaveAndStart = async () => {
+    setStoredLanguage(language);
+    await db.profile.update('default', {
+      language,
       weightUnit,
       goal,
       level,
@@ -36,7 +50,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   const handleSkip = async () => {
+    setStoredLanguage(language);
     await db.profile.update('default', {
+      language,
       onboardingCompleted: true,
       updatedAt: Date.now(),
     });
@@ -53,29 +69,61 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <h2 className="font-bold text-base sm:text-lg">
-                歡迎使用 GymBook 重訓手冊
+                {bi('歡迎使用 GymBook 重訓手冊', 'Welcome to GymBook')}
               </h2>
               <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-mono-num font-bold">
                 v{APP_VERSION}
               </span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              開練前 10 秒設定：立即為你計算最佳 MEV/MAV 組數與 Double Progression 建議
+              {bi(
+                '開練前 10 秒設定：立即為你計算最佳 MEV/MAV 組數與 Double Progression 建議',
+                '10-second setup: unlock personalized MEV/MAV volume landmarks & Double Progression targets'
+              )}
             </p>
           </div>
         </div>
 
         <div className="space-y-3 text-xs">
-          {/* Weight unit */}
+          {/* Language Switcher */}
           <div>
-            <label className="text-[var(--text-secondary)] block mb-1.5">
-              健身房器材常用重量單位
+            <label className="text-[var(--text-secondary)] block mb-1.5 flex items-center gap-1.5">
+              <Languages className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>{bi('介面語言 / Language', 'Language')}</span>
             </label>
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  ['kg', '公斤 KG（推薦）'],
-                  ['lb', '磅數 LB'],
+                  ['zh-TW', '繁體中文'],
+                  ['en', 'English'],
+                ] as const
+              ).map(([code, label]) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => void handleSelectLanguage(code)}
+                  className={`py-2 px-3 rounded-xl font-bold border transition ${
+                    language === code
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-transparent'
+                      : 'btn-ghost'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Weight unit */}
+          <div>
+            <label className="text-[var(--text-secondary)] block mb-1.5">
+              {bi('健身房器材常用重量單位', 'Preferred Gym Weight Unit')}
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ['kg', bi('公斤 KG（推薦）', 'Kilograms KG (Recommended)')],
+                  ['lb', bi('磅數 LB', 'Pounds LB')],
                 ] as const
               ).map(([u, label]) => (
                 <button
@@ -97,15 +145,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* Goal */}
           <div>
             <label className="text-[var(--text-secondary)] block mb-1.5">
-              目前核心訓練目標
+              {bi('目前核心訓練目標', 'Primary Training Goal')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  ['hypertrophy', '肌肥大雕塑'],
-                  ['powerbuilding', '力量＋增肌'],
-                  ['strength', '最大肌力衝 PR'],
-                  ['cut', '減脂保肌高效'],
+                  ['hypertrophy', bi('肌肥大雕塑', 'Hypertrophy')],
+                  ['powerbuilding', bi('力量＋增肌', 'Powerbuilding')],
+                  ['strength', bi('最大肌力衝 PR', 'Max Strength')],
+                  ['cut', bi('減脂保肌高效', 'Fat Loss Cut')],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -127,14 +175,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* Experience Level */}
           <div>
             <label className="text-[var(--text-secondary)] block mb-1.5">
-              重訓年資程度（決定個人每週最佳訓練量）
+              {bi(
+                '重訓年資程度（決定個人每週最佳訓練量）',
+                'Lifting Experience (Drives Weekly Volume Landmarks)'
+              )}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  ['beginner', '新手（<1年）'],
-                  ['intermediate', '中階（1-3年）'],
-                  ['advanced', '進階（3年以上）'],
+                  ['beginner', bi('新手（<1年）', 'Beginner (<1 yr)')],
+                  ['intermediate', bi('中階（1-3年）', 'Interm. (1–3 yr)')],
+                  ['advanced', bi('進階（3年以上）', 'Advanced (3+ yr)')],
                 ] as const
               ).map(([lv, label]) => (
                 <button
@@ -156,7 +207,10 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           {/* Days per week */}
           <div>
             <label className="text-[var(--text-secondary)] block mb-1.5">
-              每週預計訓練天數：<strong className="text-[var(--accent)]">{daysPerWeek} 天</strong>
+              {bi('每週預計訓練天數：', 'Target Days / Week: ')}
+              <strong className="text-[var(--accent)]">
+                {daysPerWeek} {bi('天', 'days')}
+              </strong>
             </label>
             <div className="flex gap-2">
               {[2, 3, 4, 5, 6].map((d) => (
@@ -180,7 +234,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           <div className="grid grid-cols-2 gap-2.5">
             <div>
               <label className="text-[var(--text-secondary)] block mb-1">
-                目前體重 (kg)
+                {bi('目前體重 (kg)', 'Body Weight (kg)')}
               </label>
               <NumericCellInput
                 mode="decimal"
@@ -189,13 +243,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 max={250}
                 onCommit={(v) => setBodyWeightKg(v ?? 72)}
                 placeholder="72"
-                ariaLabel="目前體重"
+                ariaLabel={bi('目前體重', 'Current body weight')}
                 className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 font-mono-num text-sm"
               />
             </div>
             <div>
               <label className="text-[var(--text-secondary)] block mb-1">
-                身高 (cm · 選填)
+                {bi('身高 (cm · 選填)', 'Height (cm · optional)')}
               </label>
               <NumericCellInput
                 mode="decimal"
@@ -204,8 +258,8 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 min={120}
                 max={230}
                 onCommit={(v) => setHeightCm(v)}
-                placeholder="例 175"
-                ariaLabel="身高"
+                placeholder={bi('例 175', 'e.g. 175')}
+                ariaLabel={bi('身高', 'Height')}
                 className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 font-mono-num text-sm"
               />
             </div>
@@ -219,14 +273,17 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
             className="w-full py-2.5 px-4 rounded-xl btn-accent text-sm font-bold inline-flex items-center justify-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" />
-            <span>開始使用 GymBook</span>
+            <span>{bi('開始使用 GymBook', 'Get Started with GymBook')}</span>
           </button>
           <button
             type="button"
             onClick={handleSkip}
             className="w-full py-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
-            先直接逛逛（略過，稍後可在設定調整）
+            {bi(
+              '先直接逛逛（略過，稍後可在設定調整）',
+              'Skip for now (customize anytime in Settings)'
+            )}
           </button>
         </div>
       </div>
