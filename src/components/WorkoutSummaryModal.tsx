@@ -12,6 +12,7 @@ interface WorkoutSummaryModalProps {
   newPrNames: string[];
   baselinePrNames?: string[];
   profile: UserProfile;
+  onAddPostWorkoutCardio?: () => void;
   onClose: () => void;
 }
 
@@ -20,6 +21,7 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
   newPrNames,
   baselinePrNames = [],
   profile,
+  onAddPostWorkoutCardio,
   onClose,
 }) => {
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
@@ -119,6 +121,17 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
         )}
 
         <div className="space-y-2 pt-1">
+          {onAddPostWorkoutCardio && (
+            <button
+              type="button"
+              onClick={onAddPostWorkoutCardio}
+              className="w-full py-2.5 px-4 rounded-xl btn-ghost flex items-center justify-center gap-2 text-sm font-semibold border-[var(--warn)]/40 text-[var(--warn)]"
+            >
+              <Flame className="w-4 h-4" />
+              <span>接續紀錄有氧燃脂（跑步機／樓梯機）</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleAppleWatchSync}

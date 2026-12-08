@@ -1,17 +1,18 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
   ClipboardPaste,
   Download,
   FileSpreadsheet,
+  Plus,
   Sparkles,
   Upload,
   X,
 } from 'lucide-react';
 import { db } from '../db/database';
 import {
-  extractInBodyFromImageWithGemini,
+  extractInBodyFromImagesWithGemini,
   generateInBodyCsvTemplate,
   parseInBodyCsv,
   parseInBodyRawText,
@@ -48,8 +49,35 @@ interface InBodyDraft {
   segLeanTrunkKg: string;
   segLeanLeftLegKg: string;
   segLeanRightLegKg: string;
+  chestCm: string;
+  armCm: string;
+  waistCm: string;
+  thighCm: string;
   note: string;
 }
+
+const TRACKED_SUMMARY_FIELDS: Array<[keyof InBodyDraft, string, string]> = [
+  ['weightKg', '體重', 'kg'],
+  ['skeletalMuscleMassKg', '骨骼肌', 'kg'],
+  ['bodyFatMassKg', '脂肪量', 'kg'],
+  ['bodyFatPct', '體脂率', '%'],
+  ['inbodyScore', '評分', '分'],
+  ['visceralFatLevel', '內臟脂肪', ''],
+  ['bmrKcal', 'BMR', 'kcal'],
+  ['bmi', 'BMI', ''],
+  ['whr', 'WHR', ''],
+  ['ecwRatio', 'ECW', ''],
+  ['totalBodyWaterKg', 'TBW', 'kg'],
+  ['segLeanLeftArmKg', '左上肢', 'kg'],
+  ['segLeanRightArmKg', '右上肢', 'kg'],
+  ['segLeanTrunkKg', '軀幹', 'kg'],
+  ['segLeanLeftLegKg', '左下肢', 'kg'],
+  ['segLeanRightLegKg', '右下肢', 'kg'],
+  ['chestCm', '胸圍', 'cm'],
+  ['waistCm', '腰圍', 'cm'],
+  ['armCm', '臂圍', 'cm'],
+  ['thighCm', '腿圍', 'cm'],
+];
 
 function makeInitialDraft(profile: UserProfile): InBodyDraft {
   return {
@@ -74,6 +102,10 @@ function makeInitialDraft(profile: UserProfile): InBodyDraft {
     segLeanTrunkKg: '',
     segLeanLeftLegKg: '',
     segLeanRightLegKg: '',
+    chestCm: '',
+    armCm: '',
+    waistCm: '',
+    thighCm: '',
     note: '',
   };
 }
@@ -106,6 +138,10 @@ function applyParsedToDraft(
     segLeanTrunkKg: s(parsed.segLeanTrunkKg) || prev.segLeanTrunkKg,
     segLeanLeftLegKg: s(parsed.segLeanLeftLegKg) || prev.segLeanLeftLegKg,
     segLeanRightLegKg: s(parsed.segLeanRightLegKg) || prev.segLeanRightLegKg,
+    chestCm: s(parsed.chestCm) || prev.chestCm,
+    armCm: s(parsed.armCm) || prev.armCm,
+    waistCm: s(parsed.waistCm) || prev.waistCm,
+    thighCm: s(parsed.thighCm) || prev.thighCm,
   };
 }
 
@@ -113,12 +149,14 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
   profile,
   onClose,
 }) => {
-  const [mode, setMode] = useState<ImportMode>('text');
+  const [mode, setMode] = useState<ImportMode>('photo');
   const [draft, setDraft] = useState<InBodyDraft>(() => makeInitialDraft(profile));
   const [rawText, setRawText] = useState('');
+  const [pastePageCount, setPastePageCount] = useState(0);
   const [apiKeyDraft, setApiKeyDraft] = useState(profile.geminiApiKey ?? '');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedPhotos, setSelectedPhotos] = useState<Array<{ file: File; url: string }>>(
+    []
+  );
   const [csvEntries, setCsvEntries] = useState<BodyStatEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -133,24 +171,51 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
     setDraft((prev) => ({ ...prev, [k]: val }));
   };
 
+  const capturedMetrics = useMemo(
+    () =>
+      TRACKED_SUMMARY_FIELDS.filter(([k]) => draft[k].trim().length > 0).map(
+        ([k, label, unit]) => `${label} ${draft[k]}${unit}`
+      ),
+    [draft]
+  );
+
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    const nextItems = files.map((file) => ({
+      file,
+      url: URL.createObjectURL(file),
+    }));
+    setSelectedPhotos((prev) => [...prev, ...nextItems]);
     setFeedback(null);
+    e.target.value = '';
+  };
+
+  const removePhotoAt = (idx: number) => {
+    setSelectedPhotos((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.url);
+      return prev.filter((_, i) => i !== idx);
+    });
+  };
+
+  const clearAllPhotos = () => {
+    setSelectedPhotos((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.url));
+      return [];
+    });
   };
 
   const handleRunVision = async () => {
-    if (!selectedFile) {
-      setFeedback({ type: 'err', text: '請先上傳或拍照選擇 InBody 報告圖片' });
+    if (selectedPhotos.length === 0) {
+      setFeedback({ type: 'err', text: '請先選取至少一張 HowBody 或 InBody 截圖／照片' });
       return;
     }
     const cleanKey = apiKeyDraft.trim();
     if (!cleanKey) {
       setFeedback({
         type: 'err',
-        text: '尚未輸入 Gemini API Key。若沒有 Key，也可直接切換至「原況文字貼上」免費解析！',
+        text: '尚未輸入 Gemini API Key。若沒有 Key，可直接切換至「逐頁原況文字累加 (免Key)」免費多頁貼上合併！',
       });
       return;
     }
@@ -163,12 +228,18 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
           updatedAt: Date.now(),
         });
       }
-      const parsed = await extractInBodyFromImageWithGemini(selectedFile, cleanKey);
+      const parsed = await extractInBodyFromImagesWithGemini(
+        selectedPhotos.map((p) => p.file),
+        cleanKey
+      );
+      const count = Object.entries(parsed).filter(
+        ([k, v]) => k !== 'source' && k !== 'gymLocation' && v !== undefined
+      ).length;
       setDraft((prev) => applyParsedToDraft(prev, parsed));
       setMode('manual');
       setFeedback({
         type: 'ok',
-        text: 'AI 已成功讀取報告數據！請快速核對下方欄位後點「儲存 InBody 紀錄」。',
+        text: `AI 已一次合併辨識 ${selectedPhotos.length} 張截圖，共填入 ${count} 項數據！請核對下方欄位後點「儲存體組成紀錄」。`,
       });
     } catch (err) {
       setFeedback({
@@ -180,26 +251,48 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
     }
   };
 
-  const handleParseText = () => {
+  const handleParseText = (continueAdding: boolean) => {
     if (!rawText.trim()) {
-      setFeedback({ type: 'err', text: '請先貼上從相簿原況文字或 24/7 App 複製的文字' });
-      return;
-    }
-    const parsed = parseInBodyRawText(rawText);
-    const hitCount = Object.values(parsed).filter((v) => v !== undefined).length;
-    if (hitCount <= 2) {
       setFeedback({
         type: 'err',
-        text: '未能辨識出主要數值，建議貼上含「體重、骨骼肌、體脂率」等關鍵字段落，或直接手動填寫。',
+        text: '請先貼上從 iPhone 相簿原況文字或 24/7 HowBody App 頁面複製的文字',
       });
       return;
     }
-    setDraft((prev) => applyParsedToDraft(prev, parsed));
-    setMode('manual');
-    setFeedback({
-      type: 'ok',
-      text: `已自動解析並填入 ${hitCount - 2} 項指標！請核對無誤後按下儲存。`,
-    });
+    const parsed = parseInBodyRawText(rawText);
+    const hitCount = Object.entries(parsed).filter(
+      ([k, v]) => k !== 'source' && k !== 'gymLocation' && v !== undefined
+    ).length;
+
+    if (hitCount === 0) {
+      setFeedback({
+        type: 'err',
+        text: '這頁文字未偵測到可辨識數值，建議選取包含「體重／肌肉量／體脂率／身體得分／胸腰圍」等欄位文字再貼上。',
+      });
+      return;
+    }
+
+    const nextDraft = applyParsedToDraft(draft, parsed);
+    setDraft(nextDraft);
+    setRawText('');
+    const nextPage = pastePageCount + 1;
+    setPastePageCount(nextPage);
+
+    if (continueAdding) {
+      setFeedback({
+        type: 'ok',
+        text: `第 ${nextPage} 張截圖已累計辨識 ${hitCount} 項！請繼續貼上 HowBody 下一頁文字，或點「完成解析並核對」。`,
+      });
+    } else {
+      const totalCaptured = TRACKED_SUMMARY_FIELDS.filter(
+        ([k]) => nextDraft[k].trim().length > 0
+      ).length;
+      setMode('manual');
+      setFeedback({
+        type: 'ok',
+        text: `已累計合併 ${totalCaptured} 項指標！請核對以下表單後按下儲存。`,
+      });
+    }
   };
 
   const handleCsvFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -217,7 +310,7 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
       setCsvEntries(parsed);
       setFeedback({
         type: 'ok',
-        text: `已讀取 ${parsed.length} 筆 24/7 InBody 紀錄，確認預覽後按下「批量匯入」即可！`,
+        text: `已讀取 ${parsed.length} 筆身體測量紀錄，確認預覽後按下「批量匯入」即可！`,
       });
     }
     e.target.value = '';
@@ -274,6 +367,10 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
       segLeanTrunkKg: n(draft.segLeanTrunkKg),
       segLeanLeftLegKg: n(draft.segLeanLeftLegKg),
       segLeanRightLegKg: n(draft.segLeanRightLegKg),
+      chestCm: n(draft.chestCm),
+      armCm: n(draft.armCm),
+      waistCm: n(draft.waistCm),
+      thighCm: n(draft.thighCm),
       note: draft.note.trim() || undefined,
       createdAt: Date.now(),
     };
@@ -293,14 +390,15 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
         {/* Header */}
         <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between">
           <div>
-            <h2 className="font-bold text-base">匯入 24/7 Fitness InBody 報告</h2>
+            <h2 className="font-bold text-base">匯入 24/7 HowBody / InBody 報告</h2>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              支援文字辨識、拍照 AI 讀表、CSV 批次匯入或對照紙本報告直接輸入
+              專為多頁截圖設計：可一次選取多張截圖 AI 合併，或逐頁複製文字累計整合
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="關閉視窗"
             className="p-1.5 rounded-lg hover:bg-[var(--bg-elevated)] text-[var(--text-secondary)]"
           >
             <X className="w-5 h-5" />
@@ -311,8 +409,8 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
         <div className="px-4 pt-3 pb-2 border-b border-[var(--border-subtle)] flex gap-1.5 overflow-x-auto">
           {(
             [
-              ['text', '原況文字貼上 (免Key)', ClipboardPaste],
-              ['photo', '拍照／截圖 AI 辨識', Camera],
+              ['photo', '多張截圖 AI 合併', Camera],
+              ['text', '逐頁文字累加 (免Key)', ClipboardPaste],
               ['csv', 'CSV 批次匯入', FileSpreadsheet],
               ['manual', '報告單核對／填寫', Check],
             ] as const
@@ -350,35 +448,39 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
             </div>
           )}
 
-          {/* Mode 1: Raw Text Paste */}
-          {mode === 'text' && (
-            <div className="space-y-3">
-              <div className="elevated-panel p-3 text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                <strong>零成本最速用法：</strong>用 iPhone 相機拍下 24/7 InBody 報告或打開報告照片，長按照片上的文字「全選並拷貝」，貼到下方文字框！系統會自動過濾括號內的標準範圍 `(28.5-34.9)`，精準抽出你的實測數據。
+          {/* Accumulated draft pill summary during multi-page workflows */}
+          {mode !== 'manual' && mode !== 'csv' && capturedMetrics.length > 0 && (
+            <div className="elevated-panel p-3 space-y-2 border-[var(--ok)]/30">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[var(--ok)]">
+                  目前已累計收集 {capturedMetrics.length} 項數據：
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMode('manual')}
+                  className="text-[11px] font-bold text-[var(--accent)] underline"
+                >
+                  前往核對表單並儲存 →
+                </button>
               </div>
-              <textarea
-                rows={8}
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                placeholder={`範例貼上：\n2026.12.07  身高 175cm\n體重 74.2 kg\n骨骼肌重 34.6 kg (29.5 - 36.1)\n體脂肪重 12.2 kg\n體脂率 16.4 %\nInBody 分數 83\n內臟脂肪等級 5\n基礎代謝率 1728 kcal\nECW/TBW 0.379\n右上肢 3.35 kg  左上肢 3.31 kg  軀幹 27.0 kg  右下肢 9.24 kg  左下肢 9.18 kg`}
-                className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-3 font-mono-num text-xs focus:outline-none focus:border-[var(--accent)]"
-              />
-              <button
-                type="button"
-                onClick={handleParseText}
-                className="w-full py-2.5 rounded-xl btn-accent text-xs font-bold inline-flex items-center justify-center gap-1.5"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>智慧解析並預填表單</span>
-              </button>
+              <div className="flex flex-wrap gap-1.5">
+                {capturedMetrics.map((badge) => (
+                  <span
+                    key={badge}
+                    className="px-2 py-0.5 rounded-md bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px] font-mono-num"
+                  >
+                    {badge}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 
-          {/* Mode 2: Photo Vision */}
+          {/* Mode 1: Multi-Photo AI Vision */}
           {mode === 'photo' && (
             <div className="space-y-3">
               <div className="elevated-panel p-3 text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                上傳 24/7 InBody 紙本報告照片或 App 截圖，搭配你自己的免費 Google AI Studio Gemini API Key，直接由手機瀏覽器呼叫辨識（Key 僅存本機，絕不外傳或上傳同步）。
+                <strong>24/7 HowBody 多頁截圖救星：</strong>因為 HowBody App 會把得分、體脂肌肉、部位分布與 3D 圍度拆成 2–4 頁，現在可直接<strong>一次多選全部截圖</strong>，AI 會自動跨頁整合成一筆完整紀錄！（Gemini API Key 僅存本機）
               </div>
 
               <div>
@@ -398,38 +500,126 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
                 ref={photoInputRef}
                 type="file"
                 accept="image/*"
+                multiple
                 onChange={handlePhotoSelect}
                 className="hidden"
               />
 
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="w-full py-6 rounded-xl border-2 border-dashed border-[var(--border-strong)] hover:border-[var(--accent)] flex flex-col items-center justify-center gap-2 bg-[var(--bg-elevated)]/50"
-              >
-                <Camera className="w-6 h-6 text-[var(--accent)]" />
-                <span className="font-semibold">
-                  {selectedFile ? `已選取：${selectedFile.name}` : '點此拍照或從相簿選擇 InBody 圖片'}
-                </span>
-              </button>
-
-              {previewUrl && (
-                <img
-                  src={previewUrl}
-                  alt="InBody 預覽"
-                  className="max-h-48 mx-auto rounded-lg border border-[var(--border-subtle)] object-contain"
-                />
+              {selectedPhotos.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="w-full py-6 rounded-xl border-2 border-dashed border-[var(--border-strong)] hover:border-[var(--accent)] flex flex-col items-center justify-center gap-2 bg-[var(--bg-elevated)]/50"
+                >
+                  <Camera className="w-6 h-6 text-[var(--accent)]" />
+                  <span className="font-semibold">
+                    點此一次多選 HowBody / InBody 截圖（支援 2–5 張合併）
+                  </span>
+                  <span className="text-[10px] text-[var(--text-secondary)]">
+                    選完第一批後也可再補加其他頁面截圖
+                  </span>
+                </button>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[var(--text-primary)]">
+                      已選取 {selectedPhotos.length} 張截圖
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded-lg btn-ghost text-[11px] inline-flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>加入更多截圖</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearAllPhotos}
+                        className="px-2.5 py-1 rounded-lg btn-ghost text-[11px] text-[var(--danger)]"
+                      >
+                        全部清空
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto pb-1">
+                    {selectedPhotos.map((item, idx) => (
+                      <div
+                        key={`${item.file.name}-${idx}`}
+                        className="relative shrink-0 w-24 h-32 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] overflow-hidden"
+                      >
+                        <img
+                          src={item.url}
+                          alt={`HowBody 截圖 ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removePhotoAt(idx)}
+                          aria-label={`移除第 ${idx + 1} 張截圖`}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 text-white flex items-center justify-center hover:bg-[var(--danger)]"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                        <div className="absolute bottom-0 inset-x-0 bg-black/65 text-white text-[10px] text-center py-0.5 font-mono-num">
+                          第 {idx + 1} 張
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               <button
                 type="button"
-                disabled={loading}
+                disabled={loading || selectedPhotos.length === 0}
                 onClick={handleRunVision}
                 className="w-full py-2.5 rounded-xl btn-accent text-xs font-bold disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>{loading ? 'AI 辨識中，請稍候...' : 'AI 自動辨識報告數值'}</span>
+                <span>
+                  {loading
+                    ? `AI 正在跨頁合併辨識 ${selectedPhotos.length} 張截圖...`
+                    : selectedPhotos.length > 0
+                    ? `AI 一次合併辨識這 ${selectedPhotos.length} 張截圖`
+                    : '請先選取截圖'}
+                </span>
               </button>
+            </div>
+          )}
+
+          {/* Mode 2: Cumulative Multi-Page Raw Text Paste (No API Key) */}
+          {mode === 'text' && (
+            <div className="space-y-3">
+              <div className="elevated-panel p-3 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                <strong>免 API Key 分頁累計法：</strong>打開 iPhone 相簿裡的 24/7 HowBody 截圖，長按圖片文字「全選拷貝」後貼到下方 → 點<strong>「累計解析並繼續貼下一張」</strong>。系統會保留前幾頁的數據不覆蓋，全部貼完後按<strong>「解析並前往核對儲存」</strong>即可！
+              </div>
+              <textarea
+                rows={7}
+                value={rawText}
+                onChange={(e) => setRawText(e.target.value)}
+                placeholder={`範例第 1 頁（總覽）：\n2026.12.07\n身體得分 84\n體重 74.2 kg\n肌肉量 34.6 kg (29.5 - 36.1)\n脂肪量 12.2 kg\n體脂率 16.4 %\n內臟脂肪指數 5\n\n第 2 頁可再貼：\n胸圍 101 cm  腰圍 77 cm  臂圍 36.5 cm  腿圍 56 cm`}
+                className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-3 font-mono-num text-xs focus:outline-none focus:border-[var(--accent)]"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleParseText(true)}
+                  className="py-2.5 px-3 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4 text-[var(--accent)]" />
+                  <span>累計解析並繼續貼下一張</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleParseText(false)}
+                  className="py-2.5 px-3 rounded-xl btn-accent text-xs font-bold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  <span>解析並前往核對儲存</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -469,7 +659,7 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
                 className="w-full py-5 rounded-xl border-2 border-dashed border-[var(--border-strong)] hover:border-[var(--accent)] flex items-center justify-center gap-2 bg-[var(--bg-elevated)]/50 font-semibold"
               >
                 <Upload className="w-4 h-4 text-[var(--accent)]" />
-                <span>選擇 InBody CSV / TSV 檔案</span>
+                <span>選擇 InBody / HowBody CSV / TSV 檔案</span>
               </button>
 
               {csvEntries.length > 0 && (
@@ -497,14 +687,14 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
                     onClick={handleImportCsvEntries}
                     className="w-full py-2.5 rounded-xl btn-accent font-bold"
                   >
-                    確認批量匯入 {csvEntries.length} 筆 InBody 紀錄
+                    確認批量匯入 {csvEntries.length} 筆體組成紀錄
                   </button>
                 </div>
               )}
             </div>
           )}
 
-          {/* Mode 4: Structured InBody Form */}
+          {/* Mode 4: Structured Review & Manual Form */}
           {mode === 'manual' && (
             <form id="inbody-manual-form" onSubmit={handleSaveManual} className="space-y-4">
               {/* Basic */}
@@ -544,16 +734,16 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
               {/* Core Muscle-Fat Analysis */}
               <div className="elevated-panel p-3 space-y-2">
                 <div className="font-semibold text-[var(--accent)]">
-                  核心肌肉－脂肪分析（對照 24/7 InBody 報告單）
+                  核心肌肉－脂肪分析（對照 24/7 HowBody／InBody 報告）
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {[
                     ['weightKg', '體重 Weight (kg) *', true],
-                    ['skeletalMuscleMassKg', '骨骼肌重 SMM (kg)', false],
-                    ['bodyFatMassKg', '體脂肪重 BFM (kg)', false],
+                    ['skeletalMuscleMassKg', '骨骼肌／肌肉量 (kg)', false],
+                    ['bodyFatMassKg', '體脂肪重／脂肪量 (kg)', false],
                     ['bodyFatPct', '體脂率 PBF (%)', false],
-                    ['inbodyScore', 'InBody 評分 (/100)', false],
-                    ['visceralFatLevel', '內臟脂肪等級 VFL', false],
+                    ['inbodyScore', '身體得分／InBody分數', false],
+                    ['visceralFatLevel', '內臟脂肪等級／指數', false],
                     ['bmrKcal', '基礎代謝 BMR (kcal)', false],
                     ['bmi', 'BMI', false],
                     ['whr', '腰臀比 WHR', false],
@@ -587,11 +777,11 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {[
-                    ['segLeanLeftArmKg', '左上肢 (kg)'],
-                    ['segLeanRightArmKg', '右上肢 (kg)'],
+                    ['segLeanLeftArmKg', '左上肢／左臂 (kg)'],
+                    ['segLeanRightArmKg', '右上肢／右臂 (kg)'],
                     ['segLeanTrunkKg', '軀幹 (kg)'],
-                    ['segLeanLeftLegKg', '左下肢 (kg)'],
-                    ['segLeanRightLegKg', '右下肢 (kg)'],
+                    ['segLeanLeftLegKg', '左下肢／左腿 (kg)'],
+                    ['segLeanRightLegKg', '右下肢／右腿 (kg)'],
                   ].map(([key, label]) => (
                     <div key={String(key)}>
                       <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
@@ -611,9 +801,39 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
                 </div>
               </div>
 
+              {/* HowBody 3D Circumferences */}
+              <div className="elevated-panel p-3 space-y-2">
+                <div className="font-semibold text-[var(--ok)]">
+                  HowBody 3D 身體圍度測量 (cm · 選填)
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    ['chestCm', '胸圍 (cm)'],
+                    ['waistCm', '腰圍 (cm)'],
+                    ['armCm', '臂圍 (cm)'],
+                    ['thighCm', '腿圍 (cm)'],
+                  ].map(([key, label]) => (
+                    <div key={String(key)}>
+                      <label className="text-[11px] text-[var(--text-secondary)] block mb-1">
+                        {String(label)}
+                      </label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={draft[key as keyof InBodyDraft]}
+                        onChange={(e) =>
+                          updateField(key as keyof InBodyDraft, e.target.value)
+                        }
+                        className="w-full rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-1.5 font-mono-num"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label className="text-[var(--text-secondary)] block mb-1">
-                  備註（例：空腹晨測、24/7 分店、週期階段）
+                  備註（例：空腹晨測、24/7 分店、HowBody 掃描）
                 </label>
                 <input
                   type="text"
@@ -637,7 +857,7 @@ export const InBodyImportModal: React.FC<InBodyImportModalProps> = ({
               form="inbody-manual-form"
               className="px-5 py-2 rounded-xl btn-accent text-xs font-bold"
             >
-              儲存 InBody 紀錄
+              儲存體組成紀錄
             </button>
           </div>
         )}

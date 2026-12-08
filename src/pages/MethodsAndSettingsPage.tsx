@@ -24,6 +24,8 @@ import {
 } from '../data/trainingMethods';
 import { db } from '../db/database';
 import {
+  BodyStatEntry,
+  CardioLog,
   EquipmentType,
   Exercise,
   ExperienceLevel,
@@ -31,11 +33,11 @@ import {
   TrainingMethod,
   UserProfile,
   WorkoutLog,
-  BodyStatEntry,
 } from '../types';
 import {
   buildAppleHealthPayload,
   exportBodyStatsToCsv,
+  exportCardioLogsToCsv,
   exportWorkoutsToCsv,
   syncWorkoutViaAppleShortcut,
 } from '../utils/appleHealth';
@@ -57,6 +59,7 @@ interface MethodsAndSettingsPageProps {
   profile: UserProfile;
   workoutLogs: WorkoutLog[];
   bodyStats: BodyStatEntry[];
+  cardioLogs: CardioLog[];
   allExercisesMap: Record<string, Exercise>;
 }
 
@@ -64,6 +67,7 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
   profile,
   workoutLogs,
   bodyStats,
+  cardioLogs,
   allExercisesMap,
 }) => {
   const [subTab, setSubTab] = useState<'methods' | 'settings'>('methods');
@@ -709,6 +713,14 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>匯出體態 CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => exportCardioLogsToCsv(cardioLogs)}
+                className="px-3 py-2 rounded-xl btn-ghost inline-flex items-center gap-1.5"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>匯出有氧 CSV</span>
               </button>
             </div>
           </div>

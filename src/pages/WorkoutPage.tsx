@@ -17,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { CardioLogModal } from '../components/CardioLogModal';
 import { ExerciseDemoVisual } from '../components/ExerciseDemoVisual';
 import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
 import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
@@ -43,6 +44,7 @@ import {
   UserProfile,
   WorkoutLog,
 } from '../types';
+import { CARDIO_PRESETS } from '../utils/cardio';
 import {
   computeWorkoutTotals,
   formatDuration,
@@ -109,6 +111,11 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   const [addSearch, setAddSearch] = useState('');
   const [showPastModal, setShowPastModal] = useState(false);
   const [pastToast, setPastToast] = useState<string | null>(null);
+  const [cardioModalState, setCardioModalState] = useState<{
+    open: boolean;
+    postWorkout?: boolean;
+    linkedWorkoutLog?: WorkoutLog;
+  } | null>(null);
 
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
@@ -370,6 +377,14 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setCardioModalState({ open: true, postWorkout: true })}
+              className="px-3.5 py-2.5 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Flame className="w-4 h-4 text-[var(--warn)]" />
+              <span>紀錄有氧</span>
+            </button>
+            <button
+              type="button"
               onClick={startBlankSession}
               className="px-4 py-2.5 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
             >
@@ -388,7 +403,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 onClick={() => onNavigate('progress')}
                 className="font-bold underline shrink-0"
               >
-                查看恢復熱圖
+                前往進度查看
               </button>
             )}
           </div>
@@ -569,6 +584,15 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             newPrNames={summaryModal.newPrNames}
             baselinePrNames={summaryModal.baselinePrNames}
             profile={profile}
+            onAddPostWorkoutCardio={() => {
+              const finishedLog = summaryModal.log;
+              setSummaryModal(null);
+              setCardioModalState({
+                open: true,
+                postWorkout: true,
+                linkedWorkoutLog: finishedLog,
+              });
+            }}
             onClose={() => setSummaryModal(null)}
           />
         )}
@@ -587,6 +611,25 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
               window.setTimeout(() => setPastToast(null), 5000);
             }}
             onClose={() => setShowPastModal(false)}
+          />
+        )}
+
+        {cardioModalState?.open && (
+          <CardioLogModal
+            profile={profile}
+            initialPostWorkout={cardioModalState.postWorkout}
+            linkedWorkoutLog={cardioModalState.linkedWorkoutLog}
+            onSaved={(saved) => {
+              setCardioModalState(null);
+              setPastToast(
+                `已紀錄「${CARDIO_PRESETS[saved.type].labelZh}」有氧燃脂（${Math.max(
+                  1,
+                  Math.round(saved.durationSec / 60)
+                )} 分鐘 · 約 ${saved.estimatedCalories} kcal）！`
+              );
+              window.setTimeout(() => setPastToast(null), 5000);
+            }}
+            onClose={() => setCardioModalState(null)}
           />
         )}
       </div>

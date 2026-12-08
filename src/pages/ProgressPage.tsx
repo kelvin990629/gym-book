@@ -9,12 +9,15 @@ import {
   Droplets,
   FileUp,
   Flame,
+  HeartPulse,
   Plus,
   Scale,
   Sparkles,
   Trash2,
   TrendingUp,
+  Watch,
 } from 'lucide-react';
+import { CardioLogModal } from '../components/CardioLogModal';
 import { InBodyImportModal } from '../components/InBodyImportModal';
 import { MuscleMapSvg } from '../components/MuscleMapSvg';
 import { PastWorkoutModal } from '../components/PastWorkoutModal';
@@ -27,11 +30,20 @@ import {
 } from '../engine/prescription';
 import {
   BodyStatEntry,
+  CardioLog,
   Exercise,
   SubMuscleId,
   UserProfile,
   WorkoutLog,
 } from '../types';
+import {
+  buildAppleCardioPayload,
+  syncWorkoutViaAppleShortcut,
+} from '../utils/appleHealth';
+import {
+  buildCardioSummaryDetails,
+  CARDIO_PRESETS,
+} from '../utils/cardio';
 import {
   computeLoggedExerciseVolumeKg,
   estimate1RM,
@@ -42,12 +54,13 @@ import {
 interface ProgressPageProps {
   workoutLogs: WorkoutLog[];
   bodyStats: BodyStatEntry[];
+  cardioLogs?: CardioLog[];
   allExercises: Exercise[];
   allExercisesMap: Record<string, Exercise>;
   profile: UserProfile;
 }
 
-type ProgressTab = 'heatmap' | 'lifts' | 'body';
+type ProgressTab = 'heatmap' | 'lifts' | 'cardio' | 'body';
 type InBodyChartMode = 'smm_bfm' | 'pbf' | 'weight' | 'score';
 
 interface ChartSeries {
@@ -220,6 +233,7 @@ function DeltaPill({
 export const ProgressPage: React.FC<ProgressPageProps> = ({
   workoutLogs,
   bodyStats,
+  cardioLogs = [],
   allExercises,
   allExercisesMap,
   profile,
@@ -230,7 +244,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
 
   const [showInBodyModal, setShowInBodyModal] = useState(false);
   const [showPastModal, setShowPastModal] = useState(false);
+  const [showCardioModal, setShowCardioModal] = useState(false);
   const [pastSavedToast, setPastSavedToast] = useState<string | null>(null);
+  const [cardioSyncNotice, setCardioSyncNotice] = useState<string | null>(null);
   const [showQuickManualForm, setShowQuickManualForm] = useState(false);
   const [chartMode, setChartMode] = useState<InBodyChartMode>('smm_bfm');
   const [expandedStatId, setExpandedStatId] = useState<string | null>(null);
@@ -477,26 +493,56 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       .reduce((sum, l) => sum + l.totalWorkingSets, 0);
   }, [workoutLogs]);
 
+  const weeklyCardioStats = useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 3600 * 1000;
+    const recent = cardioLogs.filter((c) => c.startedAt >= sevenDaysAgo);
+    const minutes = Math.round(recent.reduce((sum, c) => sum + c.durationSec, 0) / 60);
+    const kcal = recent.reduce((sum, c) => sum + c.estimatedCalories, 0);
+    const postCount = recent.filter((c) => c.postWorkout).length;
+    return {
+      sessions: recent.length,
+      minutes,
+      kcal,
+      postCount,
+      goalPct: Math.min(100, Math.round((minutes / 150) * 100)),
+    };
+  }, [cardioLogs]);
+
+  const sortedCardioLogs = useMemo(
+    () => [...cardioLogs].sort((a, b) => b.startedAt - a.startedAt),
+    [cardioLogs]
+  );
+
   return (
     <div className="space-y-4">
       {/* Header + Overview Cards */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            訓練進度、肌群熱圖與 24/7 InBody 分析
+            訓練進度、熱圖、有氧與體態分析
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            檢視 27 個細部肌群恢復率、力量 1RM 成長曲線，並匯入 24/7 InBody 追蹤肌肉脂肪變化
+            檢視肌群恢復率、力量 1RM 成長、有氧燃脂耗能與 24/7 HowBody / InBody 體組成趨勢
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowPastModal(true)}
-          className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
-        >
-          <CalendarClock className="w-4 h-4" />
-          <span>補登過往訓練</span>
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowCardioModal(true)}
+            className="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <HeartPulse className="w-4 h-4 text-[var(--warn)]" />
+            <span>紀錄有氧</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPastModal(true)}
+            className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            <CalendarClock className="w-4 h-4" />
+            <span>補登過往訓練</span>
+          </button>
+        </div>
       </div>
 
       {pastSavedToast && (
@@ -537,25 +583,26 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       </div>
 
       {/* Sub-Tabs */}
-      <div className="flex gap-1.5 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+      <div className="flex gap-1.5 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-x-auto">
         {(
           [
-            ['heatmap', '肌群熱圖與恢復', Activity],
-            ['lifts', '動作 PR 與曲線', TrendingUp],
-            ['body', 'InBody 與體態', Scale],
+            ['heatmap', '肌群恢復', Activity],
+            ['lifts', '動作 PR', TrendingUp],
+            ['cardio', '有氧燃脂', HeartPulse],
+            ['body', '體態/HowBody', Scale],
           ] as const
         ).map(([k, label, Icon]) => (
           <button
             key={k}
             type="button"
             onClick={() => setSubTab(k)}
-            className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition ${
+            className={`flex-1 min-w-fit py-2 px-2.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition ${
               subTab === k
                 ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Icon className="w-3.5 h-3.5" />
+            <Icon className="w-3.5 h-3.5 shrink-0" />
             <span>{label}</span>
           </button>
         ))}
@@ -785,15 +832,169 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         </div>
       )}
 
-      {/* SubTab 3: 24/7 InBody Analytics & Body Stats */}
+      {/* SubTab 3: Cardio & Fat Burn Analytics */}
+      {subTab === 'cardio' && (
+        <div className="space-y-4">
+          <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div>
+              <h2 className="font-bold text-sm">有氧燃脂紀錄與每週 150 分鐘追蹤</h2>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                紀錄重訓後跑步機爬坡、樓梯機與各項有氧消耗，支援一鍵同步至 Apple Watch 捷徑
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCardioModal(true)}
+              className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>新增有氧紀錄</span>
+            </button>
+          </div>
+
+          {cardioSyncNotice && (
+            <div className="rounded-xl bg-[var(--info-soft)] border border-[var(--info)]/40 text-[var(--info)] px-3.5 py-2.5 text-xs">
+              {cardioSyncNotice}
+            </div>
+          )}
+
+          {/* Weekly Cardio KPI Row */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <div className="surface-card p-3 space-y-1.5">
+              <div className="text-[11px] text-[var(--text-secondary)] flex items-center justify-between">
+                <span>近 7 日有氧累積</span>
+                <span className="font-mono-num text-[var(--accent)] font-bold">
+                  {weeklyCardioStats.goalPct}%
+                </span>
+              </div>
+              <div className="font-mono-num text-lg font-bold">
+                {weeklyCardioStats.minutes} / 150 分鐘
+              </div>
+              <div className="h-1.5 rounded-full bg-[var(--bg-elevated)] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[var(--accent)] transition-all"
+                  style={{ width: `${weeklyCardioStats.goalPct}%` }}
+                />
+              </div>
+            </div>
+
+            <div className="surface-card p-3 space-y-1">
+              <div className="text-[11px] text-[var(--text-secondary)]">近 7 日估算耗能</div>
+              <div className="font-mono-num text-lg font-bold text-[var(--warn)]">
+                {weeklyCardioStats.kcal} kcal
+              </div>
+              <div className="text-[10px] text-[var(--text-secondary)]">
+                共完成 {weeklyCardioStats.sessions} 次有氧訓練
+              </div>
+            </div>
+
+            <div className="surface-card p-3 space-y-1 col-span-2 sm:col-span-1">
+              <div className="text-[11px] text-[var(--text-secondary)]">重訓後燃脂銜接</div>
+              <div className="font-mono-num text-lg font-bold text-[var(--ok)]">
+                {weeklyCardioStats.postCount} / {weeklyCardioStats.sessions} 次
+              </div>
+              <div className="text-[10px] text-[var(--text-secondary)]">
+                於重訓後接續燃脂之場次比例
+              </div>
+            </div>
+          </div>
+
+          {sortedCardioLogs.length === 0 ? (
+            <div className="surface-card p-8 text-center space-y-3">
+              <HeartPulse className="w-8 h-8 text-[var(--warn)] mx-auto" />
+              <div className="text-sm font-semibold">尚無有氧燃脂紀錄</div>
+              <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
+                重訓後走 30 分鐘跑步機爬坡（12% / 4.8 km/h）或踩 20 分鐘樓梯機，可提升全天脂肪氧化率。點擊右上角「＋ 新增有氧紀錄」開始累積！
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-[var(--text-secondary)]">
+                歷史有氧明細（共 {sortedCardioLogs.length} 筆）
+              </div>
+              {sortedCardioLogs.map((c) => {
+                const preset = CARDIO_PRESETS[c.type];
+                return (
+                  <div
+                    key={c.id}
+                    className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-sm text-[var(--text-primary)]">
+                          {preset?.labelZh ?? c.type}
+                        </span>
+                        {c.postWorkout && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-[var(--warn-soft)] text-[var(--warn)] font-semibold">
+                            重訓後燃脂
+                          </span>
+                        )}
+                        <span className="text-[11px] text-[var(--text-secondary)] font-mono-num">
+                          {new Date(c.startedAt).toLocaleString('zh-TW', {
+                            month: 'numeric',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <div className="font-mono-num text-[11px] text-[var(--text-secondary)]">
+                        {buildCardioSummaryDetails(c)}
+                      </div>
+                      {c.note && (
+                        <div className="text-[11px] text-[var(--text-primary)]">
+                          備註：{c.note}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await syncWorkoutViaAppleShortcut(
+                            profile.appleShortcutName,
+                            buildAppleCardioPayload(c)
+                          );
+                          setCardioSyncNotice(
+                            res.launched
+                              ? `已複製「${preset?.labelZh ?? c.type}」有氧資料並喚起 Apple 捷徑（iOS Health / Watch）！`
+                              : '已複製有氧 JSON 至剪貼簿，請於 iPhone 捷徑執行匯入 Apple Health。'
+                          );
+                        }}
+                        title="同步至 Apple Watch / 健康捷徑"
+                        className="px-2.5 py-1.5 rounded-lg btn-ghost text-[11px] text-[var(--info)] inline-flex items-center gap-1"
+                      >
+                        <Watch className="w-3.5 h-3.5" />
+                        <span>Watch 同步</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await db.cardioLogs.delete(c.id);
+                        }}
+                        aria-label="刪除此有氧紀錄"
+                        className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--danger)]"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SubTab 4: 24/7 HowBody / InBody Analytics & Body Stats */}
       {subTab === 'body' && (
         <div className="space-y-4">
           {/* Action Bar */}
           <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
             <div>
-              <h2 className="font-bold text-sm">24/7 Fitness InBody 與體態分析中心</h2>
+              <h2 className="font-bold text-sm">24/7 Fitness HowBody / InBody 體態分析中心</h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
-                匯入紙本照片原況文字、AI 拍照辨識或 CSV，自動判讀 C/I/D 體型、FFMI 與增肌減脂成果
+                支援多張 HowBody 截圖 AI 合併辨識、逐頁文字累加、CSV 或手動填寫，自動判讀 C/I/D 體型與 FFMI
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -811,7 +1012,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <FileUp className="w-4 h-4" />
-                <span>匯入 24/7 InBody 報告</span>
+                <span>匯入 24/7 HowBody / InBody</span>
               </button>
             </div>
           </div>
@@ -910,9 +1111,9 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           {!inbodyAnalysis ? (
             <div className="surface-card p-8 text-center space-y-3">
               <Scale className="w-8 h-8 text-[var(--accent)] mx-auto" />
-              <div className="text-sm font-semibold">尚無 InBody 或體態測量紀錄</div>
+              <div className="text-sm font-semibold">尚無 HowBody / InBody 或體態測量紀錄</div>
               <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
-                點擊右上角「匯入 24/7 InBody 報告」，把在 24/7 Fitness 測的報告照片直接用原況文字貼上、AI 讀表或手動填寫，即可開始追蹤骨骼肌、體脂與左右平衡趨勢！
+                點擊右上角「匯入 24/7 HowBody / InBody」，即可一次選取多張 HowBody 截圖 AI 合併辨識、逐頁原況文字累加或手動填寫，開始追蹤肌肉與體脂趨勢！
               </p>
             </div>
           ) : (
@@ -1360,6 +1561,25 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             window.setTimeout(() => setPastSavedToast(null), 5000);
           }}
           onClose={() => setShowPastModal(false)}
+        />
+      )}
+
+      {showCardioModal && (
+        <CardioLogModal
+          profile={profile}
+          initialPostWorkout={true}
+          onSaved={(saved) => {
+            setShowCardioModal(false);
+            setSubTab('cardio');
+            setPastSavedToast(
+              `已儲存「${CARDIO_PRESETS[saved.type].labelZh}」有氧紀錄（${Math.max(
+                1,
+                Math.round(saved.durationSec / 60)
+              )} 分鐘 · 約 ${saved.estimatedCalories} kcal）！`
+            );
+            window.setTimeout(() => setPastSavedToast(null), 5000);
+          }}
+          onClose={() => setShowCardioModal(false)}
         />
       )}
     </div>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   analyzeInBodyHistory,
   generateInBodyCsvTemplate,
+  mergeParsedInBody,
   parseInBodyCsv,
   parseInBodyRawText,
 } from '../engine/inbody';
@@ -128,5 +129,49 @@ describe('24/7 Fitness InBody Parser & Analyzer', () => {
     expect(report!.ecwStatus?.level).toBe('elevated');
     expect(report!.symmetry?.imbalanceAlertsZh.length).toBe(1);
     expect(report!.symmetry?.imbalanceAlertsZh[0]).toContain('左上肢');
+  });
+
+  it('merges multi-page 24/7 HowBody app text screenshots including 3D circumferences without overwriting fields', () => {
+    const page1Overview = `
+      2026-12-07 24/7 Fitness HowBody
+      身體得分 85 分
+      體重 74.5 kg (60.0 - 78.0)
+      肌肉量 35.1 kg
+      脂肪量 11.8 kg
+      體脂率 15.8 %
+      內臟脂肪指數 5
+    `;
+
+    const page2SegmentsAnd3D = `
+      基礎代謝 1742 kcal
+      腰臀比 0.83
+      左臂 3.38 kg  右臂 3.41 kg
+      軀幹 27.6 kg
+      左腿 9.35 kg  右腿 9.38 kg
+      胸圍 102.5 cm
+      腰圍 77.2 cm
+      臂圍 36.8 cm
+      腿圍 56.4 cm
+    `;
+
+    const p1 = parseInBodyRawText(page1Overview);
+    const p2 = parseInBodyRawText(page2SegmentsAnd3D);
+    const merged = mergeParsedInBody(p1, p2);
+
+    expect(merged.date).toBe('2026-12-07');
+    expect(merged.inbodyScore).toBe(85);
+    expect(merged.weightKg).toBe(74.5);
+    expect(merged.skeletalMuscleMassKg).toBe(35.1);
+    expect(merged.bodyFatMassKg).toBe(11.8);
+    expect(merged.bodyFatPct).toBe(15.8);
+    expect(merged.visceralFatLevel).toBe(5);
+    expect(merged.bmrKcal).toBe(1742);
+    expect(merged.whr).toBe(0.83);
+    expect(merged.segLeanLeftArmKg).toBe(3.38);
+    expect(merged.segLeanRightArmKg).toBe(3.41);
+    expect(merged.chestCm).toBe(102.5);
+    expect(merged.waistCm).toBe(77.2);
+    expect(merged.armCm).toBe(36.8);
+    expect(merged.thighCm).toBe(56.4);
   });
 });

@@ -1,14 +1,15 @@
-import { BodyStatEntry, Exercise, WorkoutLog } from '../types';
+import { BodyStatEntry, CardioLog, Exercise, WorkoutLog } from '../types';
 import { triggerDownloadFile } from './backup';
+import { buildCardioSummaryDetails, CARDIO_PRESETS } from './cardio';
 
 export interface AppleHealthWorkoutPayload {
-  workoutType: 'Traditional Strength Training';
+  workoutType: string;
   startISO: string;
   endISO: string;
   durationMinutes: number;
   estimatedCaloriesKcal: number;
-  totalVolumeKg: number;
-  workingSets: number;
+  totalVolumeKg?: number;
+  workingSets?: number;
   title: string;
   summaryText: string;
 }
@@ -55,9 +56,24 @@ export function buildAppleHealthPayload(
   };
 }
 
+export function buildAppleCardioPayload(log: CardioLog): AppleHealthWorkoutPayload {
+  const preset = CARDIO_PRESETS[log.type];
+  const durationMinutes = Math.max(1, Math.round(log.durationSec / 60));
+  const endedAt = log.startedAt + log.durationSec * 1000;
+  return {
+    workoutType: preset.appleHealthActivity,
+    startISO: new Date(log.startedAt).toISOString(),
+    endISO: new Date(endedAt).toISOString(),
+    durationMinutes,
+    estimatedCaloriesKcal: log.estimatedCalories,
+    title: `GymBook 有氧 · ${preset.labelZh}`,
+    summaryText: `GymBook 有氧紀錄：${preset.labelZh}｜${buildCardioSummaryDetails(log)}`,
+  };
+}
+
 /**
  * Copies workout JSON payload to clipboard and launches Apple Shortcuts URL scheme
- * so iOS / Apple Watch users can log "Traditional Strength Training" directly into Apple Health.
+ * so iOS / Apple Watch users can log workouts directly into Apple Health.
  */
 export async function syncWorkoutViaAppleShortcut(
   shortcutName: string,
@@ -129,6 +145,50 @@ export function exportWorkoutsToCsv(
   triggerDownloadFile(
     `gymbook-workouts-${new Date().toISOString().slice(0, 10)}.csv`,
     bom + rows.join('\n'),
+    'text/csv;charset=utf-8'
+  );
+}
+
+export function exportCardioLogsToCsv(logs: CardioLog[]): void {
+  const header = [
+    '日期時間',
+    '器材類型',
+    '時長(分鐘)',
+    '估算消耗(kcal)',
+    '坡度(%)',
+    '速度(km/h)',
+    '阻力等級',
+    '樓層數',
+    '距離(km)',
+    '平均心率(bpm)',
+    '重訓後燃脂',
+    '備註',
+  ].join(',');
+
+  const sorted = [...logs].sort((a, b) => b.startedAt - a.startedAt);
+  const rows = sorted.map((c) => {
+    const dt = new Date(c.startedAt).toISOString().replace('T', ' ').slice(0, 16);
+    const label = CARDIO_PRESETS[c.type]?.labelZh ?? c.type;
+    return [
+      dt,
+      `"${label}"`,
+      String(Math.max(1, Math.round(c.durationSec / 60))),
+      String(c.estimatedCalories),
+      c.inclinePct ?? '',
+      c.speedKmh ?? '',
+      c.level ?? '',
+      c.floors ?? '',
+      c.distanceKm ?? '',
+      c.avgHeartRate ?? '',
+      c.postWorkout ? '是' : '否',
+      `"${(c.note ?? '').replaceAll('"', '""')}"`,
+    ].join(',');
+  });
+
+  const bom = '\uFEFF';
+  triggerDownloadFile(
+    `gymbook-cardio-${new Date().toISOString().slice(0, 10)}.csv`,
+    bom + [header, ...rows].join('\n'),
     'text/csv;charset=utf-8'
   );
 }

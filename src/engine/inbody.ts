@@ -133,7 +133,7 @@ export function parseInBodyRawText(rawText: string): Partial<BodyStatEntry> {
   out.skeletalMuscleMassKg = extractFirstNumber(
     cleaned,
     [
-      /(?:骨骼肌重|骨骼肌量|骨骼肌|SMM|Skeletal\s*Muscle\s*Mass)[^\d\n]{0,20}(\d{1,3}(?:\.\d+)?)\s*(?:kg)?/i,
+      /(?:骨骼肌重|骨骼肌量|骨骼肌|肌肉重|肌肉量|SMM|Skeletal\s*Muscle(?:\s*Mass)?)[^\d\n%]{0,20}(\d{1,3}(?:\.\d+)?)\s*(?:kg|公斤)?(?!\s*%)/i,
     ],
     10,
     120
@@ -143,8 +143,8 @@ export function parseInBodyRawText(rawText: string): Partial<BodyStatEntry> {
   out.bodyFatMassKg = extractFirstNumber(
     cleaned,
     [
-      /(?:體脂肪重|體脂肪量|体脂肪|BFM|Body\s*Fat\s*Mass)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)/i,
-      /(?:體脂肪重|體脂肪量|BFM|Body\s*Fat\s*Mass)[^\d\n%]{0,16}(\d{1,2}(?:\.\d+)?)(?!\s*%)/i,
+      /(?:體脂肪重|體脂肪量|体脂肪|脂肪重|脂肪量|BFM|Body\s*Fat\s*Mass)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)/i,
+      /(?:體脂肪重|體脂肪量|脂肪重|脂肪量|BFM|Body\s*Fat\s*Mass)[^\d\n%]{0,16}(\d{1,2}(?:\.\d+)?)(?!\s*%)/i,
     ],
     1,
     120
@@ -168,7 +168,9 @@ export function parseInBodyRawText(rawText: string): Partial<BodyStatEntry> {
 
   out.inbodyScore = extractFirstNumber(
     cleaned,
-    [/(?:InBody\s*分數|InBody\s*評分|InBody\s*Score|綜合評估|健康評分)[^\d\n]{0,20}(\d{2,3})(?:\s*\/\s*100|\s*分|\s*pts?)?/i],
+    [
+      /(?:InBody\s*分數|InBody\s*評分|InBody\s*Score|身體得分|體態得分|體型評分|Body\s*Score|綜合評估|健康評分)[^\d\n]{0,20}(\d{2,3})(?:\s*\/\s*100|\s*分|\s*pts?)?/i,
+    ],
     20,
     115
   );
@@ -239,36 +241,80 @@ export function parseInBodyRawText(rawText: string): Partial<BodyStatEntry> {
   // Segmental Lean Mass
   out.segLeanLeftArmKg = extractFirstNumber(
     cleaned,
-    [/(?:左上肢|左臂|Left\s*Arm)[^\d\n]{0,20}(\d+(?:\.\d+)?)\s*(?:kg)?/i],
+    [/(?:左上肢|左臂(?:肌肉量)?|左手臂|左手|Left\s*Arm)[^\d\n%]{0,20}(\d+(?:\.\d+)?)\s*(?:kg|公斤)?(?!\s*%)/i],
     0.5,
     15
   );
   out.segLeanRightArmKg = extractFirstNumber(
     cleaned,
-    [/(?:右上肢|右臂|Right\s*Arm)[^\d\n]{0,20}(\d+(?:\.\d+)?)\s*(?:kg)?/i],
+    [/(?:右上肢|右臂(?:肌肉量)?|右手臂|右手|Right\s*Arm)[^\d\n%]{0,20}(\d+(?:\.\d+)?)\s*(?:kg|公斤)?(?!\s*%)/i],
     0.5,
     15
   );
   out.segLeanTrunkKg = extractFirstNumber(
     cleaned,
-    [/(?:軀幹|躯干|Trunk)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg)?/i],
+    [/(?:軀幹|躯干|Trunk)[^\d\n%]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)?(?!\s*%)/i],
     8,
     60
   );
   out.segLeanLeftLegKg = extractFirstNumber(
     cleaned,
-    [/(?:左下肢|左腿|Left\s*Leg)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg)?/i],
+    [/(?:左下肢|左腿(?:肌肉量)?|左腳|Left\s*Leg)[^\d\n%]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)?(?!\s*%)/i],
     2,
     30
   );
   out.segLeanRightLegKg = extractFirstNumber(
     cleaned,
-    [/(?:右下肢|右腿|Right\s*Leg)[^\d\n]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg)?/i],
+    [/(?:右下肢|右腿(?:肌肉量)?|右腳|Right\s*Leg)[^\d\n%]{0,20}(\d{1,2}(?:\.\d+)?)\s*(?:kg|公斤)?(?!\s*%)/i],
     2,
     30
   );
 
+  // HowBody 3D Circumferences (cm)
+  out.chestCm = extractFirstNumber(
+    cleaned,
+    [/(?:胸圍|胸围|Chest(?:\s*Circumference)?)[^\d\n]{0,16}(\d{2,3}(?:\.\d+)?)\s*(?:cm|公分)?/i],
+    50,
+    180
+  );
+  out.waistCm = extractFirstNumber(
+    cleaned,
+    [/(?:腰圍|腰围|Waist(?:\s*Circumference)?)(?!臀)[^\d\n]{0,16}(\d{2,3}(?:\.\d+)?)\s*(?:cm|公分)?/i],
+    40,
+    170
+  );
+  out.armCm = extractFirstNumber(
+    cleaned,
+    [/(?:臂圍|上臂圍|手臂圍|臂围|Arm(?:\s*Circumference)?|Bicep)[^\d\n]{0,16}(\d{2}(?:\.\d+)?)\s*(?:cm|公分)?/i],
+    15,
+    70
+  );
+  out.thighCm = extractFirstNumber(
+    cleaned,
+    [/(?:腿圍|大腿圍|腿围|Thigh(?:\s*Circumference)?)[^\d\n]{0,16}(\d{2,3}(?:\.\d+)?)\s*(?:cm|公分)?/i],
+    30,
+    100
+  );
+
   return out;
+}
+
+/**
+ * Merges newly parsed fields into an accumulated HowBody / InBody draft without
+ * overwriting previously captured metrics with undefined values.
+ */
+export function mergeParsedInBody(
+  base: Partial<BodyStatEntry>,
+  incoming: Partial<BodyStatEntry>
+): Partial<BodyStatEntry> {
+  const next: Partial<BodyStatEntry> = { ...base };
+  for (const key of Object.keys(incoming) as Array<keyof BodyStatEntry>) {
+    const val = incoming[key];
+    if (val !== undefined && val !== '') {
+      (next as Record<string, unknown>)[key] = val;
+    }
+  }
+  return next;
 }
 
 function splitCsvLine(line: string, delimiter: string): string[] {
@@ -411,74 +457,177 @@ async function fileToBase64(file: File): Promise<string> {
   });
 }
 
-/**
- * Calls Gemini Vision directly from the browser using the user's local Gemini API Key
- * to extract structured fields from a 24/7 Fitness InBody paper report or App screenshot.
- */
-export async function extractInBodyFromImageWithGemini(
+async function compressImageToBase64Jpeg(
   file: File,
+  maxDim = 1400,
+  quality = 0.85
+): Promise<{ base64: string; mimeType: string }> {
+  if (
+    typeof document === 'undefined' ||
+    typeof URL === 'undefined' ||
+    typeof Image === 'undefined'
+  ) {
+    return { base64: await fileToBase64(file), mimeType: file.type || 'image/jpeg' };
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+        const targetW = Math.max(1, Math.round(img.width * scale));
+        const targetH = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          void fileToBase64(file).then((base64) =>
+            resolve({ base64, mimeType: file.type || 'image/jpeg' })
+          );
+          return;
+        }
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const idx = dataUrl.indexOf(',');
+        URL.revokeObjectURL(objectUrl);
+        resolve({
+          base64: idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl,
+          mimeType: 'image/jpeg',
+        });
+      } catch {
+        URL.revokeObjectURL(objectUrl);
+        void fileToBase64(file).then((base64) =>
+          resolve({ base64, mimeType: file.type || 'image/jpeg' })
+        );
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      void fileToBase64(file).then((base64) =>
+        resolve({ base64, mimeType: file.type || 'image/jpeg' })
+      );
+    };
+    img.src = objectUrl;
+  });
+}
+
+function extractInteractionJsonText(data: Record<string, unknown>): string | undefined {
+  if (typeof data.output_text === 'string' && data.output_text.trim()) {
+    return data.output_text;
+  }
+
+  if (Array.isArray(data.steps)) {
+    for (let i = data.steps.length - 1; i >= 0; i--) {
+      const step = data.steps[i] as Record<string, unknown> | undefined;
+      if (!step || step.type !== 'model_output' || !Array.isArray(step.content)) continue;
+      for (const item of step.content as Array<Record<string, unknown>>) {
+        if (item?.type === 'text' && typeof item.text === 'string' && item.text.trim()) {
+          return item.text;
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(data.outputs)) {
+    for (let i = data.outputs.length - 1; i >= 0; i--) {
+      const out = data.outputs[i] as Record<string, unknown> | undefined;
+      if (out?.type === 'text' && typeof out.text === 'string' && out.text.trim()) {
+        return out.text;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Calls Gemini Interactions API (gemini-4-hydrogen) directly from the browser using the user's
+ * local API Key to read and merge 1 or multiple HowBody / 24/7 Fitness InBody screenshots together.
+ */
+export async function extractInBodyFromImagesWithGemini(
+  files: File[],
   apiKey: string
 ): Promise<Partial<BodyStatEntry>> {
   const cleanKey = apiKey.trim();
   if (!cleanKey) {
     throw new Error('請先輸入 Gemini API Key');
   }
+  if (!files || files.length === 0) {
+    throw new Error('請先選取至少一張 HowBody 或 InBody 截圖');
+  }
 
-  const base64 = await fileToBase64(file);
-  const mimeType = file.type || 'image/jpeg';
+  const encodedImages = await Promise.all(
+    files.map((f) => compressImageToBase64Jpeg(f, 1400, 0.85))
+  );
 
-  const prompt = `You are reading an InBody body composition report photo or app screenshot (typically from 24/7 Fitness Hong Kong/Taiwan).
-Extract ONLY the actual measured values (NEVER extract the normal reference range inside parentheses/brackets).
-Return a JSON object with these exact keys (omit or set null for any field not clearly visible):
-{
-  "date": "YYYY-MM-DD",
-  "heightCm": number,
-  "weightKg": number,
-  "skeletalMuscleMassKg": number,
-  "bodyFatMassKg": number,
-  "bodyFatPct": number,
-  "bmi": number,
-  "inbodyScore": number,
-  "visceralFatLevel": number,
-  "bmrKcal": number,
-  "whr": number,
-  "totalBodyWaterKg": number,
-  "proteinKg": number,
-  "mineralsKg": number,
-  "ecwRatio": number,
-  "muscleControlKg": number,
-  "fatControlKg": number,
-  "segLeanLeftArmKg": number,
-  "segLeanRightArmKg": number,
-  "segLeanTrunkKg": number,
-  "segLeanLeftLegKg": number,
-  "segLeanRightLegKg": number
-}`;
+  const prompt = `You are reading ${files.length} screenshot(s)/photo(s) from a single 24/7 Fitness HowBody or InBody body composition assessment in Hong Kong/Taiwan.
+Combine information across ALL screenshots into ONE unified JSON object.
+CRITICAL RULES:
+- Extract ONLY the user's actual measured values; NEVER extract normal reference ranges shown in brackets, bars, or parentheses.
+- HowBody reports often spread metrics across multiple app screens: summary/score ("身體得分" -> inbodyScore), muscle & fat ("肌肉量/肌肉重" -> skeletalMuscleMassKg, "脂肪量" -> bodyFatMassKg, "體脂率" -> bodyFatPct), visceral fat ("內臟脂肪指數/等級" -> visceralFatLevel), segmental lean mass ("左臂/右臂/軀幹/左腿/右腿" in kg), and 3D circumferences ("胸圍" -> chestCm, "腰圍" -> waistCm, "臂圍" -> armCm, "腿圍" -> thighCm).
+- Omit or leave null any metric not visible in any of the screenshots.`;
+
+  const responseSchema = {
+    type: 'object',
+    properties: {
+      date: { type: 'string' },
+      heightCm: { type: 'number' },
+      weightKg: { type: 'number' },
+      skeletalMuscleMassKg: { type: 'number' },
+      bodyFatMassKg: { type: 'number' },
+      bodyFatPct: { type: 'number' },
+      bmi: { type: 'number' },
+      inbodyScore: { type: 'number' },
+      visceralFatLevel: { type: 'number' },
+      bmrKcal: { type: 'number' },
+      whr: { type: 'number' },
+      totalBodyWaterKg: { type: 'number' },
+      proteinKg: { type: 'number' },
+      mineralsKg: { type: 'number' },
+      ecwRatio: { type: 'number' },
+      muscleControlKg: { type: 'number' },
+      fatControlKg: { type: 'number' },
+      segLeanLeftArmKg: { type: 'number' },
+      segLeanRightArmKg: { type: 'number' },
+      segLeanTrunkKg: { type: 'number' },
+      segLeanLeftLegKg: { type: 'number' },
+      segLeanRightLegKg: { type: 'number' },
+      chestCm: { type: 'number' },
+      waistCm: { type: 'number' },
+      armCm: { type: 'number' },
+      thighCm: { type: 'number' },
+    },
+  };
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      cleanKey
-    )}`,
+    'https://generativelanguage.googleapis.com/v1beta/interactions',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cleanKey,
+      },
       body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: base64,
-                },
-              },
-            ],
-          },
+        model: 'gemini-4-hydrogen',
+        store: false,
+        input: [
+          { type: 'text', text: prompt },
+          ...encodedImages.map((img) => ({
+            type: 'image',
+            data: img.base64,
+            mime_type: img.mimeType,
+          })),
         ],
-        generationConfig: {
-          responseMimeType: 'application/json',
+        generation_config: {
           temperature: 0.1,
+        },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: responseSchema,
         },
       }),
     }
@@ -489,16 +638,18 @@ Return a JSON object with these exact keys (omit or set null for any field not c
     throw new Error(`Gemini 圖片辨識失敗 (${res.status})：${errText}`);
   }
 
-  const data = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  const data = (await res.json()) as Record<string, unknown>;
+  const text = extractInteractionJsonText(data);
   if (!text) {
-    throw new Error('AI 未能從圖片辨識出資料，請確認圖片清晰或改用「原況文字貼上」。');
+    throw new Error('AI 未能從截圖辨識出資料，請確認截圖清晰或改用「逐頁原況文字累加」。');
   }
 
-  const parsed = JSON.parse(text) as Record<string, unknown>;
+  const cleanJson = text
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+  const parsed = JSON.parse(cleanJson) as Record<string, unknown>;
   const num = (k: string): number | undefined => {
     const v = parsed[k];
     return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
@@ -531,7 +682,18 @@ Return a JSON object with these exact keys (omit or set null for any field not c
     segLeanTrunkKg: num('segLeanTrunkKg'),
     segLeanLeftLegKg: num('segLeanLeftLegKg'),
     segLeanRightLegKg: num('segLeanRightLegKg'),
+    chestCm: num('chestCm'),
+    waistCm: num('waistCm'),
+    armCm: num('armCm'),
+    thighCm: num('thighCm'),
   };
+}
+
+export async function extractInBodyFromImageWithGemini(
+  file: File,
+  apiKey: string
+): Promise<Partial<BodyStatEntry>> {
+  return extractInBodyFromImagesWithGemini([file], apiKey);
 }
 
 /**

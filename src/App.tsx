@@ -119,6 +119,7 @@ export function App() {
     useLiveQuery(() => db.videoWorkouts.orderBy('updatedAt').reverse().toArray(), []) ?? [];
   const videoLogs =
     useLiveQuery(() => db.videoLogs.orderBy('completedAt').reverse().toArray(), []) ?? [];
+  const cardioLogs = useLiveQuery(() => db.cardioLogs.toArray(), []) ?? [];
 
   // Apply theme to <html>
   useEffect(() => {
@@ -484,6 +485,7 @@ export function App() {
             <ProgressPage
               workoutLogs={workoutLogs}
               bodyStats={bodyStats}
+              cardioLogs={cardioLogs}
               allExercises={allExercises}
               allExercisesMap={allExercisesMap}
               profile={profile}
@@ -494,6 +496,7 @@ export function App() {
               profile={profile}
               workoutLogs={workoutLogs}
               bodyStats={bodyStats}
+              cardioLogs={cardioLogs}
               allExercisesMap={allExercisesMap}
             />
           )}

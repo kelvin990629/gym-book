@@ -3,6 +3,7 @@ import { BUILT_IN_TEMPLATES } from '../data/templates';
 import {
   ActiveSession,
   BodyStatEntry,
+  CardioLog,
   Exercise,
   ExerciseOverride,
   Routine,
@@ -48,6 +49,7 @@ class GymBookDatabase extends Dexie {
   activeSession!: Table<ActiveSession, 'current'>;
   videoWorkouts!: Table<VideoWorkout, string>;
   videoLogs!: Table<VideoWorkoutLog, string>;
+  cardioLogs!: Table<CardioLog, string>;
 
   constructor() {
     super('GymBookDB');
@@ -71,6 +73,19 @@ class GymBookDatabase extends Dexie {
       activeSession: 'id',
       videoWorkouts: 'id, updatedAt',
       videoLogs: 'id, videoWorkoutId, completedAt',
+    });
+
+    this.version(3).stores({
+      profile: 'id',
+      customExercises: 'id, groupId, nameZh, nameEn',
+      exerciseOverrides: 'exerciseId, isFavorite',
+      routines: 'id, goal, daysPerWeek, isTemplate, updatedAt',
+      workoutLogs: 'id, startedAt, endedAt, routineId',
+      bodyStats: 'id, date, createdAt',
+      activeSession: 'id',
+      videoWorkouts: 'id, updatedAt',
+      videoLogs: 'id, videoWorkoutId, completedAt',
+      cardioLogs: 'id, startedAt, type, linkedWorkoutLogId',
     });
   }
 }

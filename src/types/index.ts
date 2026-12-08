@@ -366,4 +366,30 @@ export interface VideoWorkoutLog {
   note?: string;
 }
 
+export type CardioType =
+  | 'treadmill_incline_walk'
+  | 'stairmaster'
+  | 'treadmill_run'
+  | 'elliptical'
+  | 'stationary_bike'
+  | 'rowing_machine'
+  | 'other_cardio';
+
+export interface CardioLog {
+  id: string;
+  type: CardioType;
+  startedAt: number;
+  durationSec: number;
+  estimatedCalories: number;
+  inclinePct?: number;
+  speedKmh?: number;
+  level?: number;
+  floors?: number;
+  distanceKm?: number;
+  avgHeartRate?: number;
+  postWorkout?: boolean;
+  linkedWorkoutLogId?: string;
+  note?: string;
+}
+
 export type AppTab = 'atlas' | 'posture' | 'planner' | 'workout' | 'progress' | 'methods';

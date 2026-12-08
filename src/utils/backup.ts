@@ -1,6 +1,7 @@
 import { db } from '../db/database';
 import {
   BodyStatEntry,
+  CardioLog,
   Exercise,
   ExerciseOverride,
   Routine,
@@ -21,6 +22,7 @@ export interface GymBookBackupPayload {
   bodyStats: BodyStatEntry[];
   videoWorkouts?: VideoWorkout[];
   videoLogs?: VideoWorkoutLog[];
+  cardioLogs?: CardioLog[];
 }
 
 export async function buildBackupPayload(): Promise<GymBookBackupPayload> {
@@ -33,6 +35,7 @@ export async function buildBackupPayload(): Promise<GymBookBackupPayload> {
     bodyStats,
     videoWorkouts,
     videoLogs,
+    cardioLogs,
   ] = await Promise.all([
     db.profile.get('default'),
     db.customExercises.toArray(),
@@ -42,6 +45,7 @@ export async function buildBackupPayload(): Promise<GymBookBackupPayload> {
     db.bodyStats.toArray(),
     db.videoWorkouts.toArray(),
     db.videoLogs.toArray(),
+    db.cardioLogs.toArray(),
   ]);
 
   return {
@@ -55,6 +59,7 @@ export async function buildBackupPayload(): Promise<GymBookBackupPayload> {
     bodyStats,
     videoWorkouts,
     videoLogs,
+    cardioLogs,
   };
 }
 
@@ -85,6 +90,7 @@ export async function importBackupPayload(
       db.bodyStats,
       db.videoWorkouts,
       db.videoLogs,
+      db.cardioLogs,
     ],
     async () => {
       if (mode === 'replace') {
@@ -96,6 +102,7 @@ export async function importBackupPayload(
           db.bodyStats.clear(),
           db.videoWorkouts.clear(),
           db.videoLogs.clear(),
+          db.cardioLogs.clear(),
         ]);
       }
 
@@ -148,6 +155,9 @@ export async function importBackupPayload(
       }
       if (payload.videoLogs?.length) {
         await db.videoLogs.bulkPut(payload.videoLogs);
+      }
+      if (payload.cardioLogs?.length) {
+        await db.cardioLogs.bulkPut(payload.cardioLogs);
       }
     }
   );
