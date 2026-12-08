@@ -1,10 +1,13 @@
 import React, { useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
   ChevronDown,
   ChevronUp,
+  Clipboard,
   CloudDownload,
   CloudUpload,
+  Copy,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -40,11 +43,14 @@ import {
   WorkoutLog,
 } from '../types';
 import {
+  APPLE_HEALTH_IMPORT_TEMPLATE_QUERY,
   APPLE_SHORTCUT_CREATE_URL,
   buildAppleHealthPayload,
   exportBodyStatsToCsv,
   exportCardioLogsToCsv,
   exportWorkoutsToCsv,
+  parseAppleHealthImport,
+  saveAppleHealthImport,
   syncWorkoutViaAppleShortcut,
 } from '../utils/appleHealth';
 import {
@@ -96,6 +102,7 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [templateCopied, setTemplateCopied] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const updateProfile = async (patch: Partial<UserProfile>) => {
@@ -246,6 +253,76 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
     }
   };
 
+  const importTemplateUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname}${APPLE_HEALTH_IMPORT_TEMPLATE_QUERY}`
+      : APPLE_HEALTH_IMPORT_TEMPLATE_QUERY;
+
+  const handleCopyImportTemplate = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(importTemplateUrl);
+      }
+      setTemplateCopied(true);
+      setTimeout(() => setTemplateCopied(false), 2000);
+      setSyncMessage({
+        type: 'ok',
+        text: bi(
+          '已複製 Apple Watch 匯入網址範本，請貼到 iPhone「捷徑」的 URL 動作並填入變數！',
+          'Copied Apple Watch import URL template — paste into your iPhone Shortcut URL action!'
+        ),
+      });
+    } catch {
+      setSyncMessage({
+        type: 'err',
+        text: bi(
+          '無法自動複製，請長按下方網址欄手動全選複製。',
+          'Clipboard copy unavailable — select and copy the template URL below.'
+        ),
+      });
+    }
+  };
+
+  const handleImportFromClipboard = async () => {
+    try {
+      if (!navigator.clipboard?.readText) {
+        setSyncMessage({
+          type: 'err',
+          text: bi(
+            '目前瀏覽器不支援讀取剪貼簿；請在捷徑結尾使用「打開 URL」直接開 GymBook 自動匯入！',
+            'Clipboard read is unavailable here. Use "Open URLs" in your Shortcut to auto-import directly.'
+          ),
+        });
+        return;
+      }
+      const clipText = await navigator.clipboard.readText();
+      const parsed = parseAppleHealthImport(clipText);
+      if (!parsed) {
+        setSyncMessage({
+          type: 'err',
+          text: bi(
+            '剪貼簿未偵測到 Apple Watch / 健康數據。請先在 iPhone 執行你的「匯入到 GymBook」捷徑複製資料。',
+            'No Apple Watch / Health payload found in clipboard. Run your Watch import Shortcut first.'
+          ),
+        });
+        return;
+      }
+      const res = await saveAppleHealthImport(parsed, profile);
+      setSyncMessage({
+        type: 'ok',
+        text: lang === 'en' ? res.summaryEn : res.summaryZh,
+      });
+    } catch {
+      setSyncMessage({
+        type: 'err',
+        text: bi(
+          '無法讀取剪貼簿（請允許貼上權限），或於捷徑改用「打開 URL」自動匯入。',
+          'Could not read clipboard (allow paste permission) or use "Open URLs" in your Shortcut.'
+        ),
+      });
+    }
+  };
+
   const handleTestAppleShortcut = () => {
     const sampleLog: WorkoutLog = {
       id: 'sample',
@@ -263,8 +340,8 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
     setSyncMessage({
       type: 'ok',
       text: bi(
-        '已觸發 iPhone 捷徑並寫入剪貼簿。若顯示「找不到捷徑」，請先點「在『捷徑』建立」照下方 3 步驟建立一次。',
-        'Triggered the Apple Shortcut (and copied payload). If iOS says shortcut not found, tap "Create in Shortcuts" and follow the 3 steps below once.'
+        '已觸發 iPhone 捷徑並寫入剪貼簿（反向寫入 Apple Health）。',
+        'Triggered the reverse GymBook -> Apple Health Shortcut.'
       ),
     });
   };
@@ -750,110 +827,154 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
             </div>
           </div>
 
-          {/* Apple Watch / Apple Health Shortcut Bridge */}
+          {/* Apple Watch / Apple Health -> GymBook Auto-Import */}
           <div className="surface-card p-4 space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Watch className="w-5 h-5 text-[var(--info)]" />
                 <h2 className="font-bold text-sm">
                   {bi(
-                    'Apple Watch / Apple Health 連動（iOS 捷徑橋接）',
-                    'Apple Watch / Apple Health Sync (iOS Shortcuts Bridge)'
+                    'Apple Watch / Health → GymBook 自動匯入（捷徑）',
+                    'Apple Watch / Health → GymBook Auto-Import'
                   )}
                 </h2>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <a
+                  href="https://sindresorhus.com/actions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-2.5 py-1.5 rounded-lg btn-ghost text-[var(--text-primary)] inline-flex items-center gap-1 font-semibold no-underline"
+                >
+                  <span>{bi('免費 Actions App', 'Get Free "Actions" App')}</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
                 <a
                   href={APPLE_SHORTCUT_CREATE_URL}
-                  onClick={() => {
-                    const name = profile.appleShortcutName.trim() || 'GymBook Log Workout';
-                    try {
-                      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                        void navigator.clipboard.writeText(name).catch(() => {});
-                      }
-                    } catch {
-                      // Ignore clipboard error so shortcuts:// link opens cleanly
-                    }
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--info)] text-slate-950 font-semibold no-underline"
+                  className="px-2.5 py-1.5 rounded-lg bg-[var(--info)] text-slate-950 font-semibold no-underline"
                 >
                   {bi('在「捷徑」建立', 'Create in Shortcuts')}
                 </a>
                 <button
                   type="button"
-                  onClick={handleTestAppleShortcut}
-                  className="px-3 py-1.5 rounded-lg btn-ghost text-[var(--info)] border-[var(--info)]/35 font-semibold"
+                  onClick={() => void handleImportFromClipboard()}
+                  className="px-2.5 py-1.5 rounded-lg btn-ghost text-[var(--ok)] border-[var(--ok)]/35 font-semibold inline-flex items-center gap-1"
                 >
-                  {bi('測試執行', 'Test Shortcut')}
+                  <Clipboard className="w-3.5 h-3.5" />
+                  <span>{bi('從剪貼簿匯入', 'Import from Clipboard')}</span>
                 </button>
               </div>
             </div>
 
             <div className="rounded-lg bg-[var(--info-soft)] border border-[var(--info)]/30 p-3 leading-relaxed">
               {bi(
-                '為何不會自動新增捷徑？因 iOS 15+ 安全限制禁止網頁直接幫手機安裝未簽署捷徑檔。你只需按右上方「在『捷徑』建立」照下方 3 步驟建好一次，之後重訓與有氧完訓按「同步至 Apple Watch」就能直接傳入資料並寫入 Apple Health / 活動圓環！',
-                'Why it does not auto-install: iOS 15+ blocks web apps from installing unsigned Shortcuts automatically. Tap "Create in Shortcuts" above to set it up once in 3 quick steps—after that, 1-tap sync logs both strength and cardio directly into Apple Health & Activity rings.'
+                '從 Apple Watch 結束運動後，可透過免費的 Actions App（提供「尋找體能訓練 Find Workout」）+ iOS 捷徑，自動把運動類型、時長、消耗卡路里、平均心率與最新體重／體脂一鍵匯入 GymBook（免手動填寫；重訓課表組數／重量仍由 GymBook 記錄）。',
+                'Pull completed Apple Watch workouts (cardio type, duration, calories, distance, avg HR) and Apple Health weight/body fat straight into GymBook via the free "Actions" app + iOS Shortcuts — no manual entry needed.'
               )}
             </div>
 
-            <div>
-              <label className="text-[var(--text-secondary)] block mb-1">
+            <div className="space-y-1">
+              <label className="text-[var(--text-secondary)] block">
                 {bi(
-                  'iPhone 捷徑名稱（需與 iOS「捷徑」App 中命名完全一致）',
-                  'iPhone Shortcut Name (Must match exact name in iOS Shortcuts)'
+                  '匯入網址範本（複製後貼入捷徑的「URL」或「文字」動作，並在每個 = 後放入對應變數）',
+                  'Import URL Template (paste into Shortcut URL/Text action & insert variables after each =)'
                 )}
               </label>
-              <input
-                type="text"
-                value={profile.appleShortcutName}
-                onChange={(e) => updateProfile({ appleShortcutName: e.target.value })}
-                className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 font-mono-num"
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={importTemplateUrl}
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="flex-1 min-w-0 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-2 font-mono-num text-[11px]"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopyImportTemplate()}
+                  className="px-3 py-2 rounded-lg btn-ghost font-semibold inline-flex items-center gap-1 shrink-0"
+                >
+                  {templateCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[var(--ok)]" />
+                      <span className="text-[var(--ok)]">{bi('已複製', 'Copied')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>{bi('複製範本', 'Copy URL')}</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="elevated-panel p-3 space-y-1.5">
               <div className="font-semibold text-[var(--text-primary)]">
                 {bi(
-                  `1 分鐘建立「${profile.appleShortcutName.trim() || 'GymBook Log Workout'}」捷徑 3 步驟：`,
-                  `1-Minute Setup — 3 Steps in iOS Shortcuts:`
+                  'iPhone 一次設定 4 步驟（Watch → GymBook）：',
+                  'One-Time iPhone Setup — 4 Steps (Watch → GymBook):'
                 )}
               </div>
               <ol className="list-decimal pl-5 space-y-1 text-[var(--text-secondary)]">
                 <li>
                   {bi(
-                    '點上方「在『捷徑』建立」（已自動複製名稱），將新捷徑重新命名為 ',
-                    'Tap "Create in Shortcuts" above (copies the name) and rename the new shortcut to '
-                  )}
-                  <code className="text-[var(--accent)]">{profile.appleShortcutName.trim() || 'GymBook Log Workout'}</code>.
-                </li>
-                <li>
-                  {bi(
-                    '加入動作「從輸入取得辭典 (Get Dictionary from Input)」— 會自動接收「捷徑輸入」(Shortcut Input)，免讀剪貼簿。',
-                    'Add action "Get Dictionary from Input" — it receives Shortcut Input automatically (no clipboard step needed).'
+                    '安裝免費的 Actions App（上方連結）並先打開一次，讓 iOS 載入捷徑與健康授權。',
+                    'Install the free Actions app (button above) and open it once so iOS registers its Shortcuts & Health actions.'
                   )}
                 </li>
                 <li>
                   {bi(
-                    '加入動作「記錄體能訓練 (Log Workout)」：類型選 Traditional Strength Training（或有氧類型），消耗能量對應 ',
-                    'Add action "Log Workout": set Type to Traditional Strength Training (or cardio), Calories = '
+                    '點「在『捷徑』建立」，加入 Actions 的「Find Workout（尋找體能訓練）」：排序選 Start Date（最新優先 Latest First）、限制 Limit = 1。（可選：再加內建 Find Health Samples 讀取最新 Weight 與 Body Fat %。）',
+                    'Tap "Create in Shortcuts" and add Actions’ "Find Workout": Sort by Start Date = Latest First, Limit = 1. (Optional: add built-in "Find Health Samples" for Weight & Body Fat %.)'
                   )}
-                  <code className="text-[var(--text-primary)]">estimatedCaloriesKcal</code>
-                  {bi('、持續時間（分鐘）對應 ', ', Duration (minutes) = ')}
-                  <code className="text-[var(--text-primary)]">durationMinutes</code>
-                  {bi('、距離（Distance）必填 ', ', Distance = ')}
-                  <code className="text-[var(--text-primary)]">0</code>
-                  {bi('（留空會報錯）、開始日期對應 ', ' (required by iOS; blank fails), Date = ')}
-                  <code className="text-[var(--text-primary)]">startISO</code>
-                  {bi('（或先經 Get Dates from Input）。', ' (or via Get Dates from Input).')}
+                </li>
+                <li>
+                  {bi(
+                    '按「複製範本」貼到捷徑的「URL」或「文字」動作，在各欄位 = 後插入 Find Workout 的輸出變數（type=類型、start=開始日期、duration=時長、kcal=能量、distance=距離、hr=心率；weight/bf=體重體脂）。',
+                    'Copy the URL template above into a "URL" (or "Text") action and insert variables after each = (type, start, duration, kcal, distance, hr, weight, bf).'
+                  )}
+                </li>
+                <li>
+                  {bi(
+                    '用 Safari 開 GymBook 者：最後接「打開 URL (Open URLs)」就會自動儲存！若把 GymBook 加到主畫面 (PWA) 開啟：最後改接「拷貝至剪貼簿 (Copy to Clipboard)」，進 GymBook 點「從 Watch 匯入」即可（避免 Safari 與主畫面 PWA 的本地資料庫分開）。可在「捷徑 → 自動化」設「體能訓練結束時」自動觸發。',
+                    'Using Safari: end with "Open URLs" to auto-save on launch. Using Home Screen PWA: end with "Copy to Clipboard", then tap "Import from Watch" in GymBook (keeps Safari & PWA local databases cleanly synced). Optional: Personal Automation → When Workout Ends.'
+                  )}
                 </li>
               </ol>
-              <div className="pt-1 text-[var(--text-secondary)]">
-                {bi(
-                  '注意：測試時請按上方的「測試執行」（在捷徑 App 內直接按 ▶ 會因無輸入失敗，或可把頂部 If there’s no input 改為 Get Clipboard），並確認 iPhone「健康 → 個人檔案 → App → 捷徑」已全部開啟寫入權限。',
-                  'Tip: Test via "Test Shortcut" above (tapping ▶ inside Shortcuts has empty input unless "If there\'s no input" is set to Get Clipboard), and enable Health → Profile → Apps → Shortcuts permissions.'
-                )}
-              </div>
             </div>
+
+            <details className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 p-3">
+              <summary className="cursor-pointer font-semibold text-[var(--text-secondary)]">
+                {bi(
+                  '進階選項：將 GymBook 重訓／有氧推回 Apple Health（反向寫入）',
+                  'Optional: Push GymBook Sessions Back to Apple Health (Reverse)'
+                )}
+              </summary>
+              <div className="pt-3 space-y-2.5 text-[var(--text-secondary)]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={profile.appleShortcutName}
+                    onChange={(e) => updateProfile({ appleShortcutName: e.target.value })}
+                    placeholder="GymBook Log Workout"
+                    className="flex-1 min-w-[180px] rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-3 py-1.5 font-mono-num text-[var(--text-primary)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleTestAppleShortcut}
+                    className="px-3 py-1.5 rounded-lg btn-ghost text-[var(--info)] border-[var(--info)]/35 font-semibold"
+                  >
+                    {bi('測試推回捷徑', 'Test Push Shortcut')}
+                  </button>
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  {bi(
+                    '僅在你要把無配戴手錶的 GymBook 紀錄寫回 Apple Health 時才需使用：捷徑加入 Get Dictionary from Input → Log Workout，並對應 estimatedCaloriesKcal、durationMinutes、Distance 填 0（必填）、startISO。',
+                    'Only needed to push workouts logged without a watch back into Apple Health: Get Dictionary from Input → Log Workout with estimatedCaloriesKcal, durationMinutes, Distance = 0 (required by iOS), startISO.'
+                  )}
+                </p>
+              </div>
+            </details>
           </div>
 
           {/* Private GitHub Gist Cross-Device Sync & JSON/CSV */}

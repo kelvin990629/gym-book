@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -39,6 +39,8 @@ import {
 } from '../types';
 import {
   buildAppleCardioPayload,
+  parseAppleHealthImport,
+  saveAppleHealthImport,
   syncWorkoutViaAppleShortcut,
 } from '../utils/appleHealth';
 import {
@@ -59,6 +61,7 @@ interface ProgressPageProps {
   allExercises: Exercise[];
   allExercisesMap: Record<string, Exercise>;
   profile: UserProfile;
+  requestedSubTab?: { tab: 'cardio' | 'body' | 'history'; nonce: number } | null;
 }
 
 type ProgressTab = 'heatmap' | 'lifts' | 'cardio' | 'body';
@@ -238,9 +241,16 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   allExercises,
   allExercisesMap,
   profile,
+  requestedSubTab,
 }) => {
   const { lang, locale, bi } = useLanguage();
-  const [subTab, setSubTab] = useState<ProgressTab>('heatmap');
+  const [subTab, setSubTab] = useState<ProgressTab>(() =>
+    requestedSubTab
+      ? requestedSubTab.tab === 'history'
+        ? 'heatmap'
+        : requestedSubTab.tab
+      : 'heatmap'
+  );
   const [heatmapMode, setHeatmapMode] = useState<'recovery' | 'volume'>('recovery');
   const [selectedMuscle, setSelectedMuscle] = useState<SubMuscleId | null>('upper_chest');
 
@@ -252,6 +262,47 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const [showQuickManualForm, setShowQuickManualForm] = useState(false);
   const [chartMode, setChartMode] = useState<InBodyChartMode>('smm_bfm');
   const [expandedStatId, setExpandedStatId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!requestedSubTab) return;
+    setSubTab(
+      requestedSubTab.tab === 'history' ? 'heatmap' : requestedSubTab.tab
+    );
+  }, [requestedSubTab]);
+
+  const handleImportWatchClipboard = async () => {
+    try {
+      if (!navigator.clipboard?.readText) {
+        setCardioSyncNotice(
+          bi(
+            '目前瀏覽器不支援讀取剪貼簿；請在 Shortcuts 結尾改用「打開 URL」，系統會自動匯入！',
+            'Clipboard read is unavailable here. Use "Open URLs" in your iPhone Shortcut to auto-import.'
+          )
+        );
+        return;
+      }
+      const clipText = await navigator.clipboard.readText();
+      const parsed = parseAppleHealthImport(clipText);
+      if (!parsed) {
+        setCardioSyncNotice(
+          bi(
+            '剪貼簿尚未偵測到 Watch 運動或健康格式；請先在 iPhone「捷徑」執行同步，或到「訓練法＆設定」複製範本。',
+            'No Apple Watch / Health payload found in clipboard. Run your iPhone Shortcut first or copy the template in Methods & Settings.'
+          )
+        );
+        return;
+      }
+      const res = await saveAppleHealthImport(parsed, profile);
+      setCardioSyncNotice(lang === 'en' ? res.summaryEn : res.summaryZh);
+    } catch {
+      setCardioSyncNotice(
+        bi(
+          '無法讀取剪貼簿權限，請允許貼上權限，或於捷徑使用「打開 URL」直接匯入。',
+          'Clipboard access was blocked. Allow paste access or use "Open URLs" in your Shortcut.'
+        )
+      );
+    }
+  };
 
   const loggedExerciseIds = useMemo(() => {
     const counts = new Map<string, number>();
@@ -892,19 +943,29 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
                 {bi(
-                  '紀錄重訓後跑步機爬坡、樓梯機與各項有氧消耗，支援一鍵同步至 Apple Watch 捷徑',
-                  'Track post-lift incline walks, StairMaster, Zone-2 runs & sync cleanly to Apple Watch'
+                  '支援 Apple Watch / 健康自動匯入有氧與體重，亦可手動紀錄重訓後跑步機爬坡或樓梯機',
+                  'Auto-import workouts & body stats from Apple Watch / Health, or log post-lift treadmill & StairMaster'
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowCardioModal(true)}
-              className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{bi('新增有氧紀錄', 'Log Cardio')}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleImportWatchClipboard()}
+                className="px-3 py-2 rounded-xl btn-ghost text-[var(--info)] border-[var(--info)]/35 text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Watch className="w-4 h-4" />
+                <span>{bi('從 Watch 匯入', 'Import from Watch')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCardioModal(true)}
+                className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{bi('新增有氧紀錄', 'Log Cardio')}</span>
+              </button>
+            </div>
           </div>
 
           {cardioSyncNotice && (

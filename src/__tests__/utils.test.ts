@@ -3,7 +3,9 @@ import {
   buildAppleHealthPayload,
   buildAppleShortcutRunUrl,
   estimateStrengthCalories,
+  extractImportHealthPayload,
   formatShortcutDate,
+  parseAppleHealthImport,
 } from '../utils/appleHealth';
 import {
   estimate1RM,
@@ -104,5 +106,45 @@ describe('Gym Utilities (Plates, Metrics, YouTube, Apple Health)', () => {
     );
     expect(payload.startISO).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
     expect(payload.endISO).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+  });
+
+  it('extracts and parses Apple Watch / Health URLs and JSON payloads', () => {
+    const query = extractImportHealthPayload(
+      '#importHealth?type=Stair%20Stepper&duration=1200&kcal=215&distance=1.5%20mi&hr=148&weight=74.2&bf=0.162',
+      ''
+    );
+    expect(query).toContain('Stair%20Stepper');
+    const cardioParsed = parseAppleHealthImport(query ?? '');
+    expect(cardioParsed?.workout).toMatchObject({
+      kind: 'cardio',
+      cardioType: 'stairmaster',
+      durationSec: 1200,
+      caloriesKcal: 215,
+      distanceKm: 2.41,
+      avgHeartRate: 148,
+    });
+    expect(cardioParsed?.bodyStat).toMatchObject({
+      weightKg: 74.2,
+      bodyFatPct: 16.2,
+    });
+
+    const strengthParsed = parseAppleHealthImport(
+      JSON.stringify({
+        workoutType: 'Traditional Strength Training',
+        duration: '45 min',
+        calories: 280,
+        avgHr: 125,
+        start: '2026-12-08 19:00:00',
+      })
+    );
+    expect(strengthParsed?.workout).toMatchObject({
+      kind: 'strength',
+      durationSec: 2700,
+      caloriesKcal: 280,
+      avgHeartRate: 125,
+    });
+    expect(strengthParsed?.bodyStat).toBeUndefined();
+
+    expect(parseAppleHealthImport('random unrelated clipboard text')).toBeNull();
   });
 });

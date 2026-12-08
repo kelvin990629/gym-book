@@ -6,11 +6,14 @@ import {
   BookOpen,
   Calculator,
   CalendarRange,
+  CheckCircle2,
   Dumbbell,
   GraduationCap,
   Play,
   PlayCircle,
   RefreshCw,
+  Watch,
+  X,
 } from 'lucide-react';
 import { OnboardingModal } from './components/OnboardingModal';
 import { PlateCalculatorModal } from './components/PlateCalculatorModal';
@@ -29,6 +32,11 @@ import {
   Routine,
   RoutineDay,
 } from './types';
+import {
+  extractImportHealthPayload,
+  parseAppleHealthImport,
+  saveAppleHealthImport,
+} from './utils/appleHealth';
 import { applyAppUpdate, usePwaState } from './utils/pwa';
 import { buildActiveSessionFromDay } from './utils/session';
 import {
@@ -67,8 +75,12 @@ const VALID_TABS: AppTab[] = [
 ];
 
 function getTabFromHash(): AppTab {
-  const hash = window.location.hash.replace(/^#\/?/, '') as AppTab;
-  return VALID_TABS.includes(hash) ? hash : 'atlas';
+  const hash = window.location.hash;
+  if (/^#\/?importHealth(?:[?=]|$)/i.test(hash.trim())) {
+    return 'progress';
+  }
+  const clean = hash.replace(/^#\/?/, '') as AppTab;
+  return VALID_TABS.includes(clean) ? clean : 'atlas';
 }
 
 export function App() {
@@ -79,6 +91,14 @@ export function App() {
     routine: Routine;
     day: RoutineDay;
   } | null>(null);
+  const [watchImportBanner, setWatchImportBanner] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [progressSubTabReq, setProgressSubTabReq] = useState<{
+    tab: 'cardio' | 'body' | 'history';
+    nonce: number;
+  } | null>(null);
 
   const pwaState = usePwaState();
 
@@ -88,6 +108,7 @@ export function App() {
   const [soundEnabled, setSoundEnabled] = useState(true);
   const prevRemainingRef = useRef(0);
   const wakeLockRef = useRef<WakeLockController | null>(null);
+  const handlingImportRef = useRef(false);
 
   useEffect(() => {
     void ensureDatabaseSeeded().then(() => setReady(true));
@@ -111,6 +132,61 @@ export function App() {
   const profile = profileQuery ?? DEFAULT_USER_PROFILE;
   const lang: AppLanguage = profile.language ?? getStoredLanguage();
   const bi = (zh: string, en: string) => (lang === 'en' ? en : zh);
+
+  // Auto-import Apple Watch / Health metrics passed via #importHealth?... URL from iOS Shortcuts
+  useEffect(() => {
+    if (!ready) return;
+
+    const processUrlImport = async () => {
+      if (handlingImportRef.current) return;
+      const raw = extractImportHealthPayload(
+        window.location.hash,
+        window.location.search
+      );
+      if (raw === null) return;
+
+      handlingImportRef.current = true;
+      try {
+        const latestProfile =
+          (await db.profile.get('default')) ?? DEFAULT_USER_PROFILE;
+        const activeLang: AppLanguage =
+          latestProfile.language ?? getStoredLanguage();
+        const parsed = parseAppleHealthImport(raw);
+
+        if (!parsed) {
+          setWatchImportBanner({
+            type: 'err',
+            text:
+              activeLang === 'en'
+                ? 'Could not read Apple Watch / Health data from URL. Open Settings to check your Shortcut template.'
+                : '無法從網址解析 Apple Watch / 健康數據，請至「設定」確認捷徑欄位格式。',
+          });
+        } else {
+          const res = await saveAppleHealthImport(parsed, latestProfile);
+          setWatchImportBanner({
+            type: 'ok',
+            text: activeLang === 'en' ? res.summaryEn : res.summaryZh,
+          });
+          setProgressSubTabReq({
+            tab: res.targetSubTab,
+            nonce: Date.now(),
+          });
+        }
+
+        setTab('progress');
+        window.history.replaceState(null, '', `${window.location.pathname}#/progress`);
+      } finally {
+        handlingImportRef.current = false;
+      }
+    };
+
+    void processUrlImport();
+    const onHashImport = () => {
+      void processUrlImport();
+    };
+    window.addEventListener('hashchange', onHashImport);
+    return () => window.removeEventListener('hashchange', onHashImport);
+  }, [ready]);
 
   const customExercises = useLiveQuery(() => db.customExercises.toArray(), []) ?? [];
   const overrides = useLiveQuery(() => db.exerciseOverrides.toArray(), []) ?? [];
@@ -444,6 +520,35 @@ export function App() {
 
           <PwaInstallBanner />
 
+          {watchImportBanner && (
+            <div
+              className={`mb-3 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs border ${
+                watchImportBanner.type === 'ok'
+                  ? 'bg-[var(--ok-soft)] border-[var(--ok)]/40 text-[var(--ok)]'
+                  : 'bg-[var(--danger-soft)] border-[var(--danger)]/40 text-[var(--danger)]'
+              }`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                {watchImportBanner.type === 'ok' ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Watch className="w-4 h-4 shrink-0" />
+                )}
+                <span className="font-medium text-[var(--text-primary)]">
+                  {watchImportBanner.text}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWatchImportBanner(null)}
+                aria-label={bi('關閉通知', 'Dismiss')}
+                className="p-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {tab === 'atlas' && (
             <AtlasPage
               allExercises={allExercises}
@@ -501,6 +606,7 @@ export function App() {
               allExercises={allExercises}
               allExercisesMap={allExercisesMap}
               profile={profile}
+              requestedSubTab={progressSubTabReq}
             />
           )}
           {tab === 'methods' && (

@@ -1,6 +1,19 @@
-import { AppLanguage, BodyStatEntry, CardioLog, Exercise, WorkoutLog } from '../types';
+import { db } from '../db/database';
+import {
+  AppLanguage,
+  BodyStatEntry,
+  CardioLog,
+  CardioType,
+  Exercise,
+  UserProfile,
+  WorkoutLog,
+} from '../types';
 import { triggerDownloadFile } from './backup';
-import { buildCardioSummaryDetails, getCardioLabel } from './cardio';
+import {
+  buildCardioSummaryDetails,
+  estimateCardioCalories,
+  getCardioLabel,
+} from './cardio';
 
 export interface AppleHealthWorkoutPayload {
   workoutType: string;
@@ -269,3 +282,517 @@ export function exportBodyStatsToCsv(
     'text/csv;charset=utf-8'
   );
 }
+
+// shortcut: iOS Safari and Home Screen PWAs isolate IndexedDB, so Open URLs auto-imports in Safari while Home Screen PWA users use Copy to Clipboard + 1-tap Import from Watch.
+export const APPLE_HEALTH_IMPORT_TEMPLATE_QUERY =
+  '#importHealth?type=&start=&duration=&kcal=&distance=&hr=&weight=&bf=';
+
+export interface AppleHealthImportData {
+  workout?: {
+    kind: 'cardio' | 'strength';
+    rawType: string;
+    cardioType: CardioType;
+    startedAt: number;
+    durationSec: number;
+    caloriesKcal?: number;
+    distanceKm?: number;
+    avgHeartRate?: number;
+  };
+  bodyStat?: {
+    date: string; // local YYYY-MM-DD
+    weightKg?: number;
+    bodyFatPct?: number;
+  };
+}
+
+export function extractImportHealthPayload(
+  hash: string,
+  search: string
+): string | null {
+  const hashTrim = hash.trim();
+  const hashMatch = /^#\/?importHealth(?:\?([\s\S]*)|=([\s\S]*))$/i.exec(hashTrim);
+  if (hashMatch) {
+    if (hashMatch[1] !== undefined) return hashMatch[1];
+    if (hashMatch[2] !== undefined) {
+      try {
+        return decodeURIComponent(hashMatch[2]);
+      } catch {
+        return hashMatch[2];
+      }
+    }
+  }
+
+  const searchTrim = search.trim();
+  if (searchTrim) {
+    const params = new URLSearchParams(
+      searchTrim.startsWith('?') ? searchTrim : `?${searchTrim}`
+    );
+    const val = params.get('importHealth');
+    if (val !== null) return val;
+  }
+  return null;
+}
+
+function formatLocalYmd(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function parseNumberWithUnit(raw: string): { num: number; lower: string } | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.replace(/(\d),(\d{3})(?!\d)/g, '$1$2').replace(',', '.');
+  const match = /-?\d+(?:\.\d+)?/.exec(normalized);
+  if (!match) return null;
+  const num = Number(match[0]);
+  if (!Number.isFinite(num)) return null;
+  return { num, lower: trimmed.toLowerCase() };
+}
+
+function parseDurationSeconds(fields: Record<string, string>): number {
+  const secVal = fields.durationsec;
+  if (secVal) {
+    const parsed = parseNumberWithUnit(secVal);
+    if (parsed && parsed.num > 0) return Math.round(parsed.num);
+  }
+
+  const minVal = fields.durationmin ?? fields.minutes;
+  if (minVal) {
+    const parsed = parseNumberWithUnit(minVal);
+    if (parsed && parsed.num > 0) return Math.round(parsed.num * 60);
+  }
+
+  const raw = fields.duration ?? fields.dur;
+  if (!raw) return 0;
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+
+  const hms = /^(\d+):(\d{1,2}):(\d{1,2})$/.exec(trimmed);
+  if (hms) {
+    return Number(hms[1]) * 3600 + Number(hms[2]) * 60 + Number(hms[3]);
+  }
+  const msMatch = /^(\d+):(\d{1,2})$/.exec(trimmed);
+  if (msMatch) {
+    return Number(msMatch[1]) * 60 + Number(msMatch[2]);
+  }
+
+  const hrsMatch = /(\d+(?:\.\d+)?)\s*(?:hrs?|hours?|h|小時|時)(?![a-z])/i.exec(trimmed);
+  const minsMatch = /(\d+(?:\.\d+)?)\s*(?:mins?|minutes?|m(?![si])|分鐘|分)/i.exec(trimmed);
+  const secsMatch = /(\d+(?:\.\d+)?)\s*(?:secs?|seconds?|s|秒)(?![a-z])/i.exec(trimmed);
+  if (hrsMatch || minsMatch || secsMatch) {
+    const hrs = hrsMatch ? Number(hrsMatch[1]) : 0;
+    const mins = minsMatch ? Number(minsMatch[1]) : 0;
+    const secs = secsMatch ? Number(secsMatch[1]) : 0;
+    return Math.max(0, Math.round(hrs * 3600 + mins * 60 + secs));
+  }
+
+  const bare = parseNumberWithUnit(trimmed);
+  if (!bare || bare.num <= 0) return 0;
+  return bare.num >= 240 ? Math.round(bare.num) : Math.round(bare.num * 60);
+}
+
+function parseFlexibleTimestamp(raw: string | undefined, fallbackDurationSec: number): number {
+  const fallback = Date.now() - Math.max(60, fallbackDurationSec) * 1000;
+  if (!raw || !raw.trim()) return fallback;
+  const trimmed = raw.trim();
+
+  if (/^\d{9,13}(?:\.\d+)?$/.test(trimmed)) {
+    const n = Number(trimmed);
+    if (Number.isFinite(n)) {
+      return n < 1e11 ? Math.round(n * 1000) : Math.round(n);
+    }
+  }
+
+  const cleaned = trimmed
+    .replace(/\s+at\s+/i, ' ')
+    .replace(/(\d{4})年(\d{1,2})月(\d{1,2})日/, '$1-$2-$3');
+  const parsed = Date.parse(cleaned);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function classifyCardioType(rawType: string): CardioType {
+  const t = rawType.toLowerCase();
+  if (/stair|step|climb|樓梯|登階|踏步/.test(t)) return 'stairmaster';
+  if (/elliptical|cross\s*train|滑步|橢圓/.test(t)) return 'elliptical';
+  if (/cycl|bik|spin|ride|單車|腳踏車|飛輪/.test(t)) return 'stationary_bike';
+  if (/row|划船/.test(t)) return 'rowing_machine';
+  if (/run|jog|sprint|跑步|慢跑/.test(t)) return 'treadmill_run';
+  if (/walk|hik|treadmill|健走|爬坡|步行|徒步/.test(t)) return 'treadmill_incline_walk';
+  return 'other_cardio';
+}
+
+function extractFieldsMap(rawInput: string): Record<string, string> {
+  let payload = rawInput.trim();
+  if (!payload) return {};
+
+  if (/^https?:\/\//i.test(payload)) {
+    try {
+      const u = new URL(payload);
+      const inner = extractImportHealthPayload(u.hash, u.search);
+      if (inner !== null) {
+        payload = inner;
+      } else if (u.search) {
+        payload = u.search;
+      }
+    } catch {
+      const hashIdx = payload.indexOf('#');
+      if (hashIdx >= 0) payload = payload.slice(hashIdx);
+    }
+  }
+
+  if (/^(?:#\/?|\/)?importHealth[?=]/i.test(payload)) {
+    const extracted = extractImportHealthPayload(
+      payload.startsWith('#') ? payload : `#${payload.replace(/^\?/, '')}`,
+      payload.startsWith('?') ? payload : ''
+    );
+    if (extracted !== null) payload = extracted;
+  }
+
+  const fields: Record<string, string> = {};
+  const addField = (k: string, v: string) => {
+    const cleanKey = k.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const cleanVal = v.trim();
+    if (cleanKey && cleanVal) {
+      fields[cleanKey] = cleanVal;
+    }
+  };
+
+  if (payload.startsWith('{')) {
+    try {
+      const obj = JSON.parse(payload) as Record<string, unknown>;
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+        for (const [k, v] of Object.entries(obj)) {
+          if (v !== undefined && v !== null && typeof v !== 'object') {
+            addField(k, String(v));
+          }
+        }
+        return fields;
+      }
+    } catch {
+      // Fall through to query/line parsing
+    }
+  }
+
+  let queryCandidate = payload;
+  if (!queryCandidate.includes('=') && queryCandidate.includes('%3D')) {
+    try {
+      queryCandidate = decodeURIComponent(queryCandidate);
+    } catch {
+      // ignore
+    }
+  }
+
+  if (
+    queryCandidate.startsWith('?') ||
+    (!queryCandidate.includes('\n') && queryCandidate.includes('='))
+  ) {
+    const params = new URLSearchParams(
+      queryCandidate.startsWith('?') ? queryCandidate.slice(1) : queryCandidate
+    );
+    let foundAny = false;
+    params.forEach((v, k) => {
+      foundAny = true;
+      addField(k, v);
+    });
+    if (foundAny) return fields;
+  }
+
+  for (const line of payload.split(/\r?\n/)) {
+    const match = /^\s*([a-zA-Z0-9_\s-]+?)\s*[:=]\s*(.+?)\s*$/.exec(line);
+    if (match) {
+      addField(match[1], match[2]);
+    }
+  }
+  return fields;
+}
+
+function pickField(fields: Record<string, string>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (fields[normalized]) return fields[normalized];
+  }
+  return undefined;
+}
+
+export function parseAppleHealthImport(raw: string): AppleHealthImportData | null {
+  const fields = extractFieldsMap(raw);
+  if (Object.keys(fields).length === 0) return null;
+
+  const rawType =
+    pickField(fields, ['type', 'workoutType', 'activity', 'activityType', 'workout']) ?? '';
+  const rawStart = pickField(fields, ['start', 'startDate', 'startISO', 'date']);
+  const durationSecRaw = parseDurationSeconds(fields);
+
+  const kcalParsed = parseNumberWithUnit(
+    pickField(fields, [
+      'kcal',
+      'calories',
+      'activeEnergy',
+      'energy',
+      'estimatedCaloriesKcal',
+    ]) ?? ''
+  );
+  const caloriesKcal =
+    kcalParsed && kcalParsed.num > 0
+      ? Math.min(
+          10000,
+          Math.max(
+            1,
+            Math.round(
+              /kj|kilojoule/.test(kcalParsed.lower) ? kcalParsed.num / 4.184 : kcalParsed.num
+            )
+          )
+        )
+      : undefined;
+
+  const distParsed = parseNumberWithUnit(
+    pickField(fields, ['distanceKm', 'distance', 'dist']) ?? ''
+  );
+  let distanceKm: number | undefined;
+  if (distParsed && distParsed.num > 0) {
+    const km = /\bmi(?:le|les)?\b/.test(distParsed.lower)
+      ? distParsed.num * 1.60934
+      : /\b(?:m|meter|meters)\b|公尺/.test(distParsed.lower) && !/km/.test(distParsed.lower)
+      ? distParsed.num / 1000
+      : distParsed.num;
+    if (km > 0 && km <= 500) {
+      distanceKm = Math.round(km * 100) / 100;
+    }
+  }
+
+  const hrParsed = parseNumberWithUnit(
+    pickField(fields, ['hr', 'avgHr', 'heartRate', 'avgHeartRate']) ?? ''
+  );
+  const avgHeartRate =
+    hrParsed && hrParsed.num >= 30 && hrParsed.num <= 240
+      ? Math.round(hrParsed.num)
+      : undefined;
+
+  const weightParsed = parseNumberWithUnit(
+    pickField(fields, ['weightKg', 'weight', 'bodyWeight', 'bodyWeightKg']) ?? ''
+  );
+  let weightKg: number | undefined;
+  if (weightParsed && weightParsed.num > 0) {
+    const kg = /lbs?\b|磅/.test(weightParsed.lower)
+      ? weightParsed.num * 0.45359237
+      : weightParsed.num;
+    if (kg >= 20 && kg <= 300) {
+      weightKg = Math.round(kg * 10) / 10;
+    }
+  }
+
+  const bfParsed = parseNumberWithUnit(
+    pickField(fields, ['bf', 'bodyFat', 'bodyFatPct', 'pbf', 'bodyFatPercentage']) ?? ''
+  );
+  let bodyFatPct: number | undefined;
+  if (bfParsed && bfParsed.num > 0) {
+    const pct = bfParsed.num < 1 ? bfParsed.num * 100 : bfParsed.num;
+    if (pct >= 2 && pct <= 70) {
+      bodyFatPct = Math.round(pct * 10) / 10;
+    }
+  }
+
+  const hasWorkout =
+    durationSecRaw > 0 || (Boolean(rawType.trim()) && (caloriesKcal ?? 0) > 0);
+  const effectiveDurationSec = durationSecRaw > 0 ? durationSecRaw : hasWorkout ? 1800 : 0;
+  const startedAt = parseFlexibleTimestamp(rawStart, effectiveDurationSec);
+
+  let workout: AppleHealthImportData['workout'];
+  if (hasWorkout) {
+    const isStrength =
+      /(strength|weight\s*training|lift|hypertrophy|powerlift|muscle|resistance|重訓|肌力|力量|阻力訓練)/i.test(
+        rawType
+      );
+    workout = {
+      kind: isStrength ? 'strength' : 'cardio',
+      rawType: rawType.trim() || 'Workout',
+      cardioType: classifyCardioType(rawType),
+      startedAt,
+      durationSec: Math.max(60, effectiveDurationSec),
+      caloriesKcal,
+      distanceKm,
+      avgHeartRate,
+    };
+  }
+
+  let bodyStat: AppleHealthImportData['bodyStat'];
+  if (weightKg !== undefined || bodyFatPct !== undefined) {
+    bodyStat = {
+      date: formatLocalYmd(startedAt),
+      weightKg,
+      bodyFatPct,
+    };
+  }
+
+  if (!workout && !bodyStat) return null;
+  return { workout, bodyStat };
+}
+
+export async function saveAppleHealthImport(
+  data: AppleHealthImportData,
+  profile: UserProfile
+): Promise<{
+  savedCount: number;
+  skippedDuplicates: number;
+  summaryZh: string;
+  summaryEn: string;
+  targetSubTab: 'cardio' | 'body' | 'history';
+}> {
+  let savedCount = 0;
+  let skippedDuplicates = 0;
+  const savedPartsZh: string[] = [];
+  const savedPartsEn: string[] = [];
+  let targetSubTab: 'cardio' | 'body' | 'history' = 'cardio';
+
+  if (data.workout) {
+    const w = data.workout;
+    if (w.kind === 'cardio') {
+      const existingCardio = await db.cardioLogs.toArray();
+      const isDup = existingCardio.some(
+        (c) => c.type === w.cardioType && Math.abs(c.startedAt - w.startedAt) <= 120_000
+      );
+      if (isDup) {
+        skippedDuplicates++;
+      } else {
+        const calories =
+          w.caloriesKcal ??
+          estimateCardioCalories({
+            type: w.cardioType,
+            durationSec: w.durationSec,
+            bodyWeightKg: profile.bodyWeightKg,
+          });
+        const entry: CardioLog = {
+          id: `cardio_watch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          type: w.cardioType,
+          startedAt: w.startedAt,
+          durationSec: w.durationSec,
+          estimatedCalories: Math.max(1, Math.round(calories)),
+          distanceKm: w.distanceKm,
+          avgHeartRate: w.avgHeartRate,
+          note: w.rawType ? `Apple Watch (${w.rawType})` : 'Apple Watch',
+        };
+        await db.cardioLogs.put(entry);
+        savedCount++;
+        targetSubTab = 'cardio';
+        const mins = Math.max(1, Math.round(w.durationSec / 60));
+        savedPartsZh.push(
+          `${getCardioLabel(w.cardioType, 'zh-TW')} ${mins}分鐘 (~${entry.estimatedCalories} kcal)`
+        );
+        savedPartsEn.push(
+          `${getCardioLabel(w.cardioType, 'en')} ${mins}m (~${entry.estimatedCalories} kcal)`
+        );
+      }
+    } else {
+      const existingWorkouts = await db.workoutLogs.toArray();
+      const isDup = existingWorkouts.some(
+        (l) => Math.abs(l.startedAt - w.startedAt) <= 5 * 60_000
+      );
+      if (isDup) {
+        skippedDuplicates++;
+      } else {
+        const noteParts = [
+          'Apple Watch',
+          w.caloriesKcal ? `${w.caloriesKcal} kcal` : '',
+          w.avgHeartRate ? `${w.avgHeartRate} bpm` : '',
+        ].filter(Boolean);
+        const entry: WorkoutLog = {
+          id: `watch_lift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          routineName: 'Apple Watch',
+          dayName: w.rawType || 'Apple Watch Strength',
+          startedAt: w.startedAt,
+          endedAt: w.startedAt + w.durationSec * 1000,
+          durationSec: w.durationSec,
+          totalVolumeKg: 0,
+          totalWorkingSets: 0,
+          exercises: [],
+          notes: noteParts.join(' · '),
+        };
+        await db.workoutLogs.put(entry);
+        savedCount++;
+        targetSubTab = 'history';
+        const mins = Math.max(1, Math.round(w.durationSec / 60));
+        savedPartsZh.push(`重訓紀錄 ${mins}分鐘`);
+        savedPartsEn.push(`Strength session (${mins}m)`);
+      }
+    }
+  }
+
+  if (data.bodyStat) {
+    const b = data.bodyStat;
+    const sameDateStats = await db.bodyStats.where('date').equals(b.date).toArray();
+    const isExactDup = sameDateStats.some(
+      (s) =>
+        (b.weightKg === undefined || Math.abs(s.weightKg - b.weightKg) < 0.05) &&
+        (b.bodyFatPct === undefined ||
+          (s.bodyFatPct !== undefined && Math.abs(s.bodyFatPct - b.bodyFatPct) < 0.05))
+    );
+
+    if (isExactDup) {
+      skippedDuplicates++;
+    } else {
+      const enrichTarget = sameDateStats.find(
+        (s) =>
+          b.bodyFatPct !== undefined &&
+          s.bodyFatPct === undefined &&
+          (b.weightKg === undefined || Math.abs(s.weightKg - b.weightKg) < 0.5)
+      );
+      if (enrichTarget) {
+        await db.bodyStats.update(enrichTarget.id, {
+          bodyFatPct: b.bodyFatPct,
+          weightKg: b.weightKg ?? enrichTarget.weightKg,
+        });
+      } else {
+        const entry: BodyStatEntry = {
+          id: `stat_watch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          date: b.date,
+          source: 'manual',
+          weightKg: b.weightKg ?? profile.bodyWeightKg,
+          bodyFatPct: b.bodyFatPct,
+          note: 'Apple Health',
+          createdAt: Date.now(),
+        };
+        await db.bodyStats.put(entry);
+      }
+
+      if (b.weightKg !== undefined) {
+        await db.profile.update('default', {
+          bodyWeightKg: b.weightKg,
+          updatedAt: Date.now(),
+        });
+      }
+
+      savedCount++;
+      if (!data.workout) targetSubTab = 'body';
+      const bits: string[] = [];
+      if (b.weightKg !== undefined) bits.push(`${b.weightKg} kg`);
+      if (b.bodyFatPct !== undefined) bits.push(`${b.bodyFatPct}%`);
+      savedPartsZh.push(`體態 ${bits.join(' / ')}`);
+      savedPartsEn.push(`Body Stats (${bits.join(', ')})`);
+    }
+  }
+
+  let summaryZh = '未偵測到可匯入的 Apple Watch / 健康欄位。';
+  let summaryEn = 'No importable Apple Watch / Health metrics found.';
+
+  if (savedCount > 0) {
+    summaryZh = `已從 Apple Watch / Health 匯入：${savedPartsZh.join('、')}${
+      skippedDuplicates > 0 ? `（略過 ${skippedDuplicates} 筆重複）` : ''
+    }`;
+    summaryEn = `Imported from Apple Watch / Health: ${savedPartsEn.join(' + ')}${
+      skippedDuplicates > 0 ? ` (${skippedDuplicates} duplicate skipped)` : ''
+    }`;
+  } else if (skippedDuplicates > 0) {
+    summaryZh = '此 Apple Watch / Health 紀錄已存在，未重複新增。';
+    summaryEn = 'This Apple Watch / Health entry was already imported (skipped duplicate).';
+  }
+
+  return {
+    savedCount,
+    skippedDuplicates,
+    summaryZh,
+    summaryEn,
+    targetSubTab,
+  };
+}
+
