@@ -840,10 +840,19 @@ export const MethodsAndSettingsPage: React.FC<MethodsAndSettingsPageProps> = ({
                   <code className="text-[var(--text-primary)]">estimatedCaloriesKcal</code>
                   {bi('、持續時間（分鐘）對應 ', ', Duration (minutes) = ')}
                   <code className="text-[var(--text-primary)]">durationMinutes</code>
-                  {bi('、開始日期對應 ', ', and Date (optional) = ')}
-                  <code className="text-[var(--text-primary)]">startISO</code>.
+                  {bi('、距離（Distance）必填 ', ', Distance = ')}
+                  <code className="text-[var(--text-primary)]">0</code>
+                  {bi('（留空會報錯）、開始日期對應 ', ' (required by iOS; blank fails), Date = ')}
+                  <code className="text-[var(--text-primary)]">startISO</code>
+                  {bi('（或先經 Get Dates from Input）。', ' (or via Get Dates from Input).')}
                 </li>
               </ol>
+              <div className="pt-1 text-[var(--text-secondary)]">
+                {bi(
+                  '注意：測試時請按上方的「測試執行」（在捷徑 App 內直接按 ▶ 會因無輸入失敗，或可把頂部 If there’s no input 改為 Get Clipboard），並確認 iPhone「健康 → 個人檔案 → App → 捷徑」已全部開啟寫入權限。',
+                  'Tip: Test via "Test Shortcut" above (tapping ▶ inside Shortcuts has empty input unless "If there\'s no input" is set to Get Clipboard), and enable Health → Profile → Apps → Shortcuts permissions.'
+                )}
+              </div>
             </div>
           </div>
 

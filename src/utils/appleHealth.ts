@@ -29,6 +29,13 @@ export function estimateStrengthCalories(
   return Math.round(met * weight * hours);
 }
 
+// iOS Shortcuts "Get Dates from Input" drops/fails on ISO "T"/".000Z"; local YYYY-MM-DD HH:mm:ss parses reliably.
+export function formatShortcutDate(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 export function buildAppleHealthPayload(
   log: WorkoutLog,
   bodyWeightKg: number,
@@ -43,8 +50,8 @@ export function buildAppleHealthPayload(
 
   return {
     workoutType: 'Traditional Strength Training',
-    startISO: new Date(log.startedAt).toISOString(),
-    endISO: new Date(log.endedAt).toISOString(),
+    startISO: formatShortcutDate(log.startedAt),
+    endISO: formatShortcutDate(log.endedAt),
     durationMinutes,
     estimatedCaloriesKcal: kcal,
     totalVolumeKg: Math.round(log.totalVolumeKg),
@@ -85,8 +92,8 @@ export function buildAppleCardioPayload(
 
   return {
     workoutType: activity,
-    startISO: new Date(log.startedAt).toISOString(),
-    endISO: new Date(endedAt).toISOString(),
+    startISO: formatShortcutDate(log.startedAt),
+    endISO: formatShortcutDate(endedAt),
     durationMinutes,
     estimatedCaloriesKcal: log.estimatedCalories,
     title: lang === 'en' ? `GymBook Cardio · ${label}` : `GymBook 有氧 · ${label}`,

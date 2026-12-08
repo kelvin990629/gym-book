@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAppleHealthPayload,
   buildAppleShortcutRunUrl,
   estimateStrengthCalories,
+  formatShortcutDate,
 } from '../utils/appleHealth';
 import {
   estimate1RM,
@@ -78,5 +80,29 @@ describe('Gym Utilities (Plates, Metrics, YouTube, Apple Health)', () => {
       durationMinutes: 45,
       estimatedCaloriesKcal: 260,
     });
+  });
+
+  it('formats Apple Shortcut payload dates as YYYY-MM-DD HH:mm:ss without ISO T/Z', () => {
+    const startMs = new Date(2026, 11, 8, 19, 7, 5).getTime();
+    const endMs = startMs + 45 * 60 * 1000;
+    expect(formatShortcutDate(startMs)).toBe('2026-12-08 19:07:05');
+
+    const payload = buildAppleHealthPayload(
+      {
+        id: 'w1',
+        routineName: 'Upper',
+        dayName: 'Day 1',
+        startedAt: startMs,
+        endedAt: endMs,
+        durationSec: 2700,
+        totalVolumeKg: 3500,
+        totalWorkingSets: 14,
+        exercises: [],
+      },
+      72,
+      'en'
+    );
+    expect(payload.startISO).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
+    expect(payload.endISO).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
   });
 });
