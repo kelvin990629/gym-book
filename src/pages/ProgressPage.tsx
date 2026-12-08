@@ -1022,16 +1022,16 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={async () => {
-                          const res = await syncWorkoutViaAppleShortcut(
+                        onClick={() => {
+                          const res = syncWorkoutViaAppleShortcut(
                             profile.appleShortcutName,
                             buildAppleCardioPayload(c, lang)
                           );
                           setCardioSyncNotice(
                             res.launched
                               ? bi(
-                                  `已複製「${label}」有氧資料並喚起 Apple 捷徑（iOS Health / Watch）！`,
-                                  `Copied "${label}" cardio payload and launched Apple Shortcuts!`
+                                  `已傳送「${label}」有氧資料並喚起 Apple 捷徑（iOS Health / Watch）！`,
+                                  `Sent "${label}" cardio payload and launched Apple Shortcuts!`
                                 )
                               : bi(
                                   '已複製有氧 JSON 至剪貼簿，請於 iPhone 捷徑執行匯入 Apple Health。',

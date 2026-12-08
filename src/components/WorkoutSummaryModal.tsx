@@ -29,16 +29,16 @@ export const WorkoutSummaryModal: React.FC<WorkoutSummaryModalProps> = ({
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
   const payload = buildAppleHealthPayload(log, profile.bodyWeightKg, lang);
 
-  const handleAppleWatchSync = async () => {
-    const res = await syncWorkoutViaAppleShortcut(
+  const handleAppleWatchSync = () => {
+    const res = syncWorkoutViaAppleShortcut(
       profile.appleShortcutName,
       payload
     );
     setSyncStatus(
       res.launched
         ? bi(
-            '已複製訓練摘要並嘗試喚起 Apple 捷徑（iOS 會自動寫入健康與 Apple Watch 圓環）！若尚未建立捷徑，可前往「訓練法＆設定」照 4 步驟設定。',
-            'Workout summary copied and Apple Shortcut triggered (iOS logs to Apple Health & Watch rings)! If you have not created the shortcut yet, follow the 4-step guide in Methods & Settings.'
+            '已傳送訓練摘要並嘗試喚起 Apple 捷徑（iOS 會自動寫入健康與 Apple Watch 圓環）！若尚未建立捷徑，可前往「訓練法＆設定」照 3 步驟建立。',
+            'Workout payload sent and Apple Shortcut triggered (iOS logs to Apple Health & Watch rings)! If you have not created the shortcut yet, follow the 3-step guide in Methods & Settings.'
           )
         : bi(
             '已複製訓練 JSON 至剪貼簿，請於 iPhone 捷徑執行匯入 Apple Health。',

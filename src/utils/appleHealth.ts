@@ -97,27 +97,39 @@ export function buildAppleCardioPayload(
   };
 }
 
-export async function syncWorkoutViaAppleShortcut(
+// shortcut: iOS 15+ blocks unsigned .shortcut installs from web apps; replace shortcuts://create-shortcut with an iCloud share link once a signed shortcut is hosted.
+export const APPLE_SHORTCUT_CREATE_URL = 'shortcuts://create-shortcut';
+
+export function buildAppleShortcutRunUrl(
   shortcutName: string,
   payload: AppleHealthWorkoutPayload
-): Promise<{ launched: boolean; copiedJson: string }> {
+): string {
+  const encodedName = encodeURIComponent(shortcutName.trim() || 'GymBook Log Workout');
+  const encodedText = encodeURIComponent(JSON.stringify(payload));
+  return `shortcuts://run-shortcut?name=${encodedName}&input=text&text=${encodedText}`;
+}
+
+export function syncWorkoutViaAppleShortcut(
+  shortcutName: string,
+  payload: AppleHealthWorkoutPayload
+): { launched: boolean; copiedJson: string; url: string } {
   const json = JSON.stringify(payload);
   try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(json);
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      // Do not await clipboard write so iOS Safari/PWA keeps the user tap gesture for shortcuts:// navigation.
+      void navigator.clipboard.writeText(json).catch(() => {});
     }
   } catch {
     // Fallback ignored
   }
 
-  const encodedName = encodeURIComponent(shortcutName.trim() || 'GymBook Log Workout');
-  const shortcutUrl = `shortcuts://run-shortcut?name=${encodedName}&input=clipboard`;
+  const url = buildAppleShortcutRunUrl(shortcutName, payload);
 
   try {
-    window.location.href = shortcutUrl;
-    return { launched: true, copiedJson: json };
+    window.location.href = url;
+    return { launched: true, copiedJson: json, url };
   } catch {
-    return { launched: false, copiedJson: json };
+    return { launched: false, copiedJson: json, url };
   }
 }
 

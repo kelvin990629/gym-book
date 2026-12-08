@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { estimateStrengthCalories } from '../utils/appleHealth';
+import {
+  buildAppleShortcutRunUrl,
+  estimateStrengthCalories,
+} from '../utils/appleHealth';
 import {
   estimate1RM,
   extractYoutubeId,
@@ -50,5 +53,30 @@ describe('Gym Utilities (Plates, Metrics, YouTube, Apple Health)', () => {
     const kcal = estimateStrengthCalories(3600, 72, 20);
     expect(kcal).toBeGreaterThan(250);
     expect(kcal).toBeLessThan(550);
+  });
+
+  it('builds encoded shortcuts://run-shortcut URL with input=text and default name fallback', () => {
+    const payload = {
+      workoutType: 'Traditional Strength Training',
+      startISO: '2026-12-08T01:00:00.000Z',
+      endISO: '2026-12-08T01:45:00.000Z',
+      durationMinutes: 45,
+      estimatedCaloriesKcal: 260,
+      title: 'GymBook · Upper',
+      summaryText: 'GymBook Strength: Upper',
+    };
+    const url = buildAppleShortcutRunUrl('   ', payload);
+    const parsed = new URL(url);
+    expect(parsed.protocol).toBe('shortcuts:');
+    expect(parsed.hostname || parsed.pathname).toContain('run-shortcut');
+    expect(parsed.searchParams.get('name')).toBe('GymBook Log Workout');
+    expect(parsed.searchParams.get('input')).toBe('text');
+    const decoded = JSON.parse(parsed.searchParams.get('text') ?? '{}');
+    expect(decoded).toMatchObject({
+      workoutType: payload.workoutType,
+      startISO: payload.startISO,
+      durationMinutes: 45,
+      estimatedCaloriesKcal: 260,
+    });
   });
 });
