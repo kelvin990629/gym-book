@@ -1,16 +1,24 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Award,
+  ChevronDown,
+  ChevronUp,
+  Droplets,
+  FileUp,
   Flame,
   Plus,
   Scale,
+  Sparkles,
   Trash2,
   TrendingUp,
 } from 'lucide-react';
+import { InBodyImportModal } from '../components/InBodyImportModal';
 import { MuscleMapSvg } from '../components/MuscleMapSvg';
 import { ALL_SUB_MUSCLE_IDS, SUB_MUSCLES } from '../data/muscles';
 import { db } from '../db/database';
+import { analyzeInBodyHistory } from '../engine/inbody';
 import {
   calculateMuscleRecovery,
   getPersonalizedLandmarks,
@@ -38,113 +46,172 @@ interface ProgressPageProps {
 }
 
 type ProgressTab = 'heatmap' | 'lifts' | 'body';
+type InBodyChartMode = 'smm_bfm' | 'pbf' | 'weight' | 'score';
 
-function SimpleLineChart({
-  points,
-  unitLabel,
-  color = '#F59E0B',
-}: {
+interface ChartSeries {
+  name: string;
+  color: string;
+  unit: string;
   points: Array<{ label: string; value: number }>;
-  unitLabel: string;
-  color?: string;
-}) {
-  if (points.length === 0) return null;
+}
 
-  const w = 520;
-  const h = 180;
-  const padL = 42;
-  const padR = 16;
+function MultiLineChart({ seriesList }: { seriesList: ChartSeries[] }) {
+  const nonEmpty = seriesList.filter((s) => s.points.length > 0);
+  if (nonEmpty.length === 0) return null;
+
+  const w = 540;
+  const h = 195;
+  const padL = 44;
+  const padR = 18;
   const padT = 18;
   const padB = 28;
   const innerW = w - padL - padR;
   const innerH = h - padT - padB;
 
-  const vals = points.map((p) => p.value);
-  const rawMin = Math.min(...vals);
-  const rawMax = Math.max(...vals);
+  const allVals = nonEmpty.flatMap((s) => s.points.map((p) => p.value));
+  const rawMin = Math.min(...allVals);
+  const rawMax = Math.max(...allVals);
   const span = Math.max(1, rawMax - rawMin);
-  const minVal = Math.max(0, rawMin - span * 0.12);
-  const maxVal = rawMax + span * 0.12;
+  const minVal = Math.max(0, rawMin - span * 0.14);
+  const maxVal = rawMax + span * 0.14;
 
-  const coords = points.map((p, i) => {
-    const x =
-      points.length === 1
-        ? padL + innerW / 2
-        : padL + (i / (points.length - 1)) * innerW;
-    const y = padT + innerH - ((p.value - minVal) / (maxVal - minVal)) * innerH;
-    return { x, y, ...p };
-  });
-
-  const pathD = coords
-    .map((c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`)
-    .join(' ');
+  const primaryLabels = nonEmpty[0].points.map((p) => p.label);
 
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-44 select-none">
-      {/* Horizontal guide lines */}
-      {[0, 0.5, 1].map((t) => {
-        const y = padT + innerH * (1 - t);
-        const v = minVal + (maxVal - minVal) * t;
-        return (
-          <g key={t}>
-            <line
-              x1={padL}
-              y1={y}
-              x2={w - padR}
-              y2={y}
-              stroke="var(--border-subtle)"
-              strokeDasharray="3 3"
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-3 text-[11px]">
+        {nonEmpty.map((s) => (
+          <span key={s.name} className="inline-flex items-center gap-1.5 font-medium">
+            <span
+              className="w-2.5 h-2.5 rounded-full inline-block"
+              style={{ backgroundColor: s.color }}
             />
-            <text
-              x={padL - 6}
-              y={y + 4}
-              textAnchor="end"
-              fill="var(--text-muted)"
-              fontSize="10"
-              className="font-mono-num"
-            >
-              {Math.round(v * 10) / 10}
-            </text>
-          </g>
-        );
-      })}
+            <span>
+              {s.name} ({s.unit})
+            </span>
+          </span>
+        ))}
+      </div>
 
-      {/* Line */}
-      {coords.length > 1 && (
-        <path
-          d={pathD}
-          fill="none"
-          stroke={color}
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-
-      {/* Points + Labels */}
-      {coords.map((c, idx) => {
-        const showLabel =
-          coords.length <= 6 || idx === 0 || idx === coords.length - 1;
-        return (
-          <g key={idx}>
-            <circle cx={c.x} cy={c.y} r="4" fill={color} stroke="var(--bg-surface)" strokeWidth="1.5">
-              <title>{`${c.label}: ${c.value} ${unitLabel}`}</title>
-            </circle>
-            {showLabel && (
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-48 select-none">
+        {[0, 0.5, 1].map((t) => {
+          const y = padT + innerH * (1 - t);
+          const v = minVal + (maxVal - minVal) * t;
+          return (
+            <g key={t}>
+              <line
+                x1={padL}
+                y1={y}
+                x2={w - padR}
+                y2={y}
+                stroke="var(--border-subtle)"
+                strokeDasharray="3 3"
+              />
               <text
-                x={c.x}
-                y={h - 6}
-                textAnchor="middle"
+                x={padL - 6}
+                y={y + 4}
+                textAnchor="end"
                 fill="var(--text-muted)"
                 fontSize="10"
+                className="font-mono-num"
               >
-                {c.label}
+                {Math.round(v * 10) / 10}
               </text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
+            </g>
+          );
+        })}
+
+        {nonEmpty.map((series) => {
+          const coords = series.points.map((p, i) => {
+            const x =
+              series.points.length === 1
+                ? padL + innerW / 2
+                : padL + (i / (series.points.length - 1)) * innerW;
+            const y =
+              padT + innerH - ((p.value - minVal) / (maxVal - minVal)) * innerH;
+            return { x, y, ...p };
+          });
+
+          const pathD = coords
+            .map(
+              (c, i) => `${i === 0 ? 'M' : 'L'}${c.x.toFixed(1)},${c.y.toFixed(1)}`
+            )
+            .join(' ');
+
+          return (
+            <g key={series.name}>
+              {coords.length > 1 && (
+                <path
+                  d={pathD}
+                  fill="none"
+                  stroke={series.color}
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )}
+              {coords.map((c, idx) => (
+                <circle
+                  key={idx}
+                  cx={c.x}
+                  cy={c.y}
+                  r="4"
+                  fill={series.color}
+                  stroke="var(--bg-surface)"
+                  strokeWidth="1.5"
+                >
+                  <title>{`${series.name} (${c.label}): ${c.value} ${series.unit}`}</title>
+                </circle>
+              ))}
+            </g>
+          );
+        })}
+
+        {primaryLabels.map((lbl, idx) => {
+          const n = primaryLabels.length;
+          const showLabel = n <= 6 || idx === 0 || idx === n - 1 || idx === Math.floor(n / 2);
+          if (!showLabel) return null;
+          const x = n === 1 ? padL + innerW / 2 : padL + (idx / (n - 1)) * innerW;
+          return (
+            <text
+              key={`${lbl}_${idx}`}
+              x={x}
+              y={h - 6}
+              textAnchor="middle"
+              fill="var(--text-muted)"
+              fontSize="10"
+            >
+              {lbl}
+            </text>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function DeltaPill({
+  delta,
+  unit,
+  goodWhenPositive,
+}: {
+  delta?: number;
+  unit: string;
+  goodWhenPositive: boolean;
+}) {
+  if (delta === undefined || delta === 0) return null;
+  const isPos = delta > 0;
+  const isGood = goodWhenPositive ? isPos : !isPos;
+  return (
+    <span
+      className={`text-[10px] font-mono-num font-bold px-1.5 py-0.5 rounded ${
+        isGood
+          ? 'bg-[var(--ok-soft)] text-[var(--ok)]'
+          : 'bg-[var(--danger-soft)] text-[var(--danger)]'
+      }`}
+    >
+      {isPos ? `+${delta}` : delta} {unit}
+    </span>
   );
 }
 
@@ -159,7 +226,11 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const [heatmapMode, setHeatmapMode] = useState<'recovery' | 'volume'>('recovery');
   const [selectedMuscle, setSelectedMuscle] = useState<SubMuscleId | null>('upper_chest');
 
-  // Logged exercise IDs sorted by frequency
+  const [showInBodyModal, setShowInBodyModal] = useState(false);
+  const [showQuickManualForm, setShowQuickManualForm] = useState(false);
+  const [chartMode, setChartMode] = useState<InBodyChartMode>('smm_bfm');
+  const [expandedStatId, setExpandedStatId] = useState<string | null>(null);
+
   const loggedExerciseIds = useMemo(() => {
     const counts = new Map<string, number>();
     for (const log of workoutLogs) {
@@ -178,7 +249,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     loggedExerciseIds[0] ?? allExercises[0]?.id ?? ''
   );
 
-  // Body stat form state
+  // Quick manual weight/circumference form state
   const [statDate, setStatDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [statWeight, setStatWeight] = useState(String(profile.bodyWeightKg));
   const [statBf, setStatBf] = useState('');
@@ -286,9 +357,85 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   }, [workoutLogs, activeLiftId, profile.weightUnit]);
 
   const sortedBodyStats = useMemo(
-    () => [...bodyStats].sort((a, b) => a.date.localeCompare(b.date)),
+    () =>
+      [...bodyStats].sort((a, b) =>
+        a.date === b.date ? a.createdAt - b.createdAt : a.date.localeCompare(b.date)
+      ),
     [bodyStats]
   );
+
+  const inbodyAnalysis = useMemo(
+    () => analyzeInBodyHistory(sortedBodyStats, profile.heightCm, profile.daysPerWeek),
+    [sortedBodyStats, profile.heightCm, profile.daysPerWeek]
+  );
+
+  const inbodyChartSeries = useMemo<ChartSeries[]>(() => {
+    const unit = profile.weightUnit;
+    if (chartMode === 'smm_bfm') {
+      return [
+        {
+          name: '骨骼肌重 SMM',
+          color: '#22C55E',
+          unit,
+          points: sortedBodyStats
+            .filter((s) => s.skeletalMuscleMassKg !== undefined)
+            .map((s) => ({
+              label: s.date.slice(5),
+              value: toDisplayWeight(s.skeletalMuscleMassKg!, unit),
+            })),
+        },
+        {
+          name: '體脂肪重 BFM',
+          color: '#EF4444',
+          unit,
+          points: sortedBodyStats
+            .filter((s) => s.bodyFatMassKg !== undefined)
+            .map((s) => ({
+              label: s.date.slice(5),
+              value: toDisplayWeight(s.bodyFatMassKg!, unit),
+            })),
+        },
+      ];
+    }
+
+    if (chartMode === 'pbf') {
+      return [
+        {
+          name: '體脂率 PBF',
+          color: '#F59E0B',
+          unit: '%',
+          points: sortedBodyStats
+            .filter((s) => s.bodyFatPct !== undefined)
+            .map((s) => ({ label: s.date.slice(5), value: s.bodyFatPct! })),
+        },
+      ];
+    }
+
+    if (chartMode === 'score') {
+      const scorePts = sortedBodyStats
+        .filter((s) => s.inbodyScore !== undefined)
+        .map((s) => ({ label: s.date.slice(5), value: s.inbodyScore! }));
+      const vflPts = sortedBodyStats
+        .filter((s) => s.visceralFatLevel !== undefined)
+        .map((s) => ({ label: s.date.slice(5), value: s.visceralFatLevel! }));
+      return [
+        { name: 'InBody 評分', color: '#38BDF8', unit: '分', points: scorePts },
+        { name: '內臟脂肪等級', color: '#F59E0B', unit: '級', points: vflPts },
+      ];
+    }
+
+    return [
+      {
+        name: '體重 Weight',
+        color: '#38BDF8',
+        unit,
+        points: sortedBodyStats.map((s) => ({
+          label: s.date.slice(5),
+          value: toDisplayWeight(s.weightKg, unit),
+        })),
+      },
+    ];
+  }, [chartMode, sortedBodyStats, profile.weightUnit]);
 
   const handleSaveBodyStat = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -301,6 +448,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     await db.bodyStats.put({
       id: `stat_${Date.now()}`,
       date: statDate,
+      source: 'manual',
       weightKg,
       bodyFatPct: statBf ? Number(statBf) : undefined,
       chestCm: statChest ? Number(statChest) : undefined,
@@ -315,6 +463,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
     setStatArm('');
     setStatWaist('');
     setStatThigh('');
+    setShowQuickManualForm(false);
   };
 
   const totalWeeklySets = useMemo(() => {
@@ -329,10 +478,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       {/* Header + Overview Cards */}
       <div>
         <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-          訓練進度、肌群熱圖與體態追蹤
+          訓練進度、肌群熱圖與 24/7 InBody 分析
         </h1>
         <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          檢視 27 個細部肌群恢復率、力量 1RM 成長曲線與體態圍度變化
+          檢視 27 個細部肌群恢復率、力量 1RM 成長曲線，並匯入 24/7 InBody 追蹤肌肉脂肪變化
         </p>
       </div>
 
@@ -373,7 +522,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
           [
             ['heatmap', '肌群熱圖與恢復', Activity],
             ['lifts', '動作 PR 與曲線', TrendingUp],
-            ['body', '體態與圍度', Scale],
+            ['body', 'InBody 與體態', Scale],
           ] as const
         ).map(([k, label, Icon]) => (
           <button
@@ -468,7 +617,6 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
             onSelectMuscle={(id) => setSelectedMuscle(id)}
           />
 
-          {/* Selected Muscle Breakdown */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
             {ALL_SUB_MUSCLE_IDS.map((id) => {
               const rec = recoveryMap[id];
@@ -486,7 +634,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 >
                   <div className="flex items-center justify-between">
                     <span className="font-semibold">{info.nameZh.split('（')[0]}</span>
-                    <span className="font-mono-num text-[11px]" style={{ color: heatmapColors[id] }}>
+                    <span
+                      className="font-mono-num text-[11px]"
+                      style={{ color: heatmapColors[id] }}
+                    >
                       {heatmapMode === 'recovery'
                         ? `${rec.recoveryPct}%`
                         : `${rec.weeklyEffectiveSets} / ${lm.mavMax} 組`}
@@ -575,15 +726,18 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
               </div>
 
               <div className="elevated-panel p-3 space-y-1">
-                <div className="text-xs font-semibold">
-                  推估 1RM 趨勢（{profile.weightUnit}）
-                </div>
-                <SimpleLineChart
-                  points={liftHistory.map((r) => ({
-                    label: r.dateLabel,
-                    value: toDisplayWeight(r.est1RmKg, profile.weightUnit),
-                  }))}
-                  unitLabel={profile.weightUnit}
+                <MultiLineChart
+                  seriesList={[
+                    {
+                      name: '推估 1RM',
+                      color: '#F59E0B',
+                      unit: profile.weightUnit,
+                      points: liftHistory.map((r) => ({
+                        label: r.dateLabel,
+                        value: toDisplayWeight(r.est1RmKg, profile.weightUnit),
+                      })),
+                    },
+                  ]}
                 />
               </div>
 
@@ -611,142 +765,564 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         </div>
       )}
 
-      {/* SubTab 3: Body Weight & Measurements */}
+      {/* SubTab 3: 24/7 InBody Analytics & Body Stats */}
       {subTab === 'body' && (
         <div className="space-y-4">
-          <form onSubmit={handleSaveBodyStat} className="surface-card p-4 space-y-3 text-xs">
-            <h2 className="font-bold text-sm">新增今日體態與圍度紀錄</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div>
-                <label className="text-[var(--text-secondary)] block mb-1">日期</label>
-                <input
-                  type="date"
-                  value={statDate}
-                  onChange={(e) => setStatDate(e.target.value)}
-                  className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2"
-                />
-              </div>
-              <div>
-                <label className="text-[var(--text-secondary)] block mb-1">
-                  體重 ({profile.weightUnit}) *
-                </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  required
-                  value={statWeight}
-                  onChange={(e) => setStatWeight(e.target.value)}
-                  className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="text-[var(--text-secondary)] block mb-1">體脂率 (%)</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="例 15.2"
-                  value={statBf}
-                  onChange={(e) => setStatBf(e.target.value)}
-                  className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="text-[var(--text-secondary)] block mb-1">胸圍 (cm)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={statChest}
-                  onChange={(e) => setStatChest(e.target.value)}
-                  className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="text-[var(--text-secondary)] block mb-1">臂圍 (cm)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={statArm}
-                  onChange={(e) => setStatArm(e.target.value)}
-                  className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="text-[var(--text-secondary)] block mb-1">腰圍 (cm)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={statWaist}
-                  onChange={(e) => setStatWaist(e.target.value)}
-                  className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
-                />
-              </div>
-              <div>
-                <label className="text-[var(--text-secondary)] block mb-1">腿圍 (cm)</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  value={statThigh}
-                  onChange={(e) => setStatThigh(e.target.value)}
-                  className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
-                />
-              </div>
-              <div className="flex items-end">
-                <button
-                  type="submit"
-                  className="w-full py-2 rounded-lg btn-accent inline-flex items-center justify-center gap-1 font-semibold"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>儲存紀錄</span>
-                </button>
-              </div>
+          {/* Action Bar */}
+          <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div>
+              <h2 className="font-bold text-sm">24/7 Fitness InBody 與體態分析中心</h2>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                匯入紙本照片原況文字、AI 拍照辨識或 CSV，自動判讀 C/I/D 體型、FFMI 與增肌減脂成果
+              </p>
             </div>
-          </form>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setShowQuickManualForm((s) => !s)}
+                className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>快速記體重／圍度</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowInBodyModal(true)}
+                className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <FileUp className="w-4 h-4" />
+                <span>匯入 24/7 InBody 報告</span>
+              </button>
+            </div>
+          </div>
 
-          {sortedBodyStats.length > 0 && (
-            <div className="surface-card p-4 space-y-3">
-              <div className="text-xs font-semibold">體重趨勢（{profile.weightUnit}）</div>
-              <SimpleLineChart
-                points={sortedBodyStats.map((s) => ({
-                  label: s.date.slice(5),
-                  value: toDisplayWeight(s.weightKg, profile.weightUnit),
-                }))}
-                unitLabel={profile.weightUnit}
-                color="#38BDF8"
-              />
-
-              <div className="space-y-1.5 pt-2">
-                {[...sortedBodyStats].reverse().map((s) => (
-                  <div
-                    key={s.id}
-                    className="elevated-panel p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-num"
+          {/* Collapsible Quick Manual Body Stat Form */}
+          {showQuickManualForm && (
+            <form onSubmit={handleSaveBodyStat} className="surface-card p-4 space-y-3 text-xs">
+              <div className="font-bold text-sm">快速新增體重與圍度紀錄</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="text-[var(--text-secondary)] block mb-1">日期</label>
+                  <input
+                    type="date"
+                    value={statDate}
+                    onChange={(e) => setStatDate(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="text-[var(--text-secondary)] block mb-1">
+                    體重 ({profile.weightUnit}) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    required
+                    value={statWeight}
+                    onChange={(e) => setStatWeight(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="text-[var(--text-secondary)] block mb-1">體脂率 (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    placeholder="例 15.2"
+                    value={statBf}
+                    onChange={(e) => setStatBf(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="text-[var(--text-secondary)] block mb-1">胸圍 (cm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={statChest}
+                    onChange={(e) => setStatChest(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="text-[var(--text-secondary)] block mb-1">臂圍 (cm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={statArm}
+                    onChange={(e) => setStatArm(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="text-[var(--text-secondary)] block mb-1">腰圍 (cm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={statWaist}
+                    onChange={(e) => setStatWaist(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
+                  />
+                </div>
+                <div>
+                  <label className="text-[var(--text-secondary)] block mb-1">腿圍 (cm)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={statThigh}
+                    onChange={(e) => setStatThigh(e.target.value)}
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-2 font-mono-num"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="submit"
+                    className="w-full py-2 rounded-lg btn-accent inline-flex items-center justify-center gap-1 font-semibold"
                   >
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="text-[var(--text-secondary)]">{s.date}</span>
-                      <span className="font-bold">
-                        {formatWeight(s.weightKg, profile.weightUnit)}
-                      </span>
-                      {s.bodyFatPct !== undefined && (
-                        <span className="text-[var(--info)]">體脂 {s.bodyFatPct}%</span>
-                      )}
-                      {s.chestCm && <span>胸 {s.chestCm}cm</span>}
-                      {s.armCm && <span>臂 {s.armCm}cm</span>}
-                      {s.waistCm && <span>腰 {s.waistCm}cm</span>}
-                      {s.thighCm && <span>腿 {s.thighCm}cm</span>}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => db.bodyStats.delete(s.id)}
-                      className="p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
-                      title="刪除"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                ))}
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>儲存紀錄</span>
+                  </button>
+                </div>
               </div>
+            </form>
+          )}
+
+          {!inbodyAnalysis ? (
+            <div className="surface-card p-8 text-center space-y-3">
+              <Scale className="w-8 h-8 text-[var(--accent)] mx-auto" />
+              <div className="text-sm font-semibold">尚無 InBody 或體態測量紀錄</div>
+              <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto leading-relaxed">
+                點擊右上角「匯入 24/7 InBody 報告」，把在 24/7 Fitness 測的報告照片直接用原況文字貼上、AI 讀表或手動填寫，即可開始追蹤骨骼肌、體脂與左右平衡趨勢！
+              </p>
             </div>
+          ) : (
+            <>
+              {/* 8 Key Metric Snapshot Cards */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">體重 Weight</div>
+                  <div className="font-mono-num text-lg font-bold">
+                    {formatWeight(inbodyAnalysis.latest.weightKg, profile.weightUnit)}
+                  </div>
+                  <DeltaPill
+                    delta={
+                      inbodyAnalysis.deltas?.weightKg !== undefined
+                        ? toDisplayWeight(inbodyAnalysis.deltas.weightKg, profile.weightUnit)
+                        : undefined
+                    }
+                    unit={profile.weightUnit}
+                    goodWhenPositive={profile.goal === 'hypertrophy'}
+                  />
+                </div>
+
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">骨骼肌重 SMM</div>
+                  <div className="font-mono-num text-lg font-bold text-[var(--ok)]">
+                    {inbodyAnalysis.latest.skeletalMuscleMassKg !== undefined
+                      ? formatWeight(inbodyAnalysis.latest.skeletalMuscleMassKg, profile.weightUnit)
+                      : '—'}
+                  </div>
+                  <DeltaPill
+                    delta={
+                      inbodyAnalysis.deltas?.skeletalMuscleMassKg !== undefined
+                        ? toDisplayWeight(
+                            inbodyAnalysis.deltas.skeletalMuscleMassKg,
+                            profile.weightUnit
+                          )
+                        : undefined
+                    }
+                    unit={profile.weightUnit}
+                    goodWhenPositive={true}
+                  />
+                </div>
+
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">體脂率 PBF</div>
+                  <div className="font-mono-num text-lg font-bold text-[var(--warn)]">
+                    {inbodyAnalysis.latest.bodyFatPct !== undefined
+                      ? `${inbodyAnalysis.latest.bodyFatPct}%`
+                      : '—'}
+                  </div>
+                  <DeltaPill
+                    delta={inbodyAnalysis.deltas?.bodyFatPct}
+                    unit="%"
+                    goodWhenPositive={false}
+                  />
+                </div>
+
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">體脂肪重 BFM</div>
+                  <div className="font-mono-num text-lg font-bold text-[var(--danger)]">
+                    {inbodyAnalysis.latest.bodyFatMassKg !== undefined
+                      ? formatWeight(inbodyAnalysis.latest.bodyFatMassKg, profile.weightUnit)
+                      : '—'}
+                  </div>
+                  <DeltaPill
+                    delta={
+                      inbodyAnalysis.deltas?.bodyFatMassKg !== undefined
+                        ? toDisplayWeight(inbodyAnalysis.deltas.bodyFatMassKg, profile.weightUnit)
+                        : undefined
+                    }
+                    unit={profile.weightUnit}
+                    goodWhenPositive={false}
+                  />
+                </div>
+
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">InBody 評分</div>
+                  <div className="font-mono-num text-lg font-bold text-[var(--info)]">
+                    {inbodyAnalysis.latest.inbodyScore !== undefined
+                      ? `${inbodyAnalysis.latest.inbodyScore} 分`
+                      : '—'}
+                  </div>
+                  <DeltaPill
+                    delta={inbodyAnalysis.deltas?.inbodyScore}
+                    unit="分"
+                    goodWhenPositive={true}
+                  />
+                </div>
+
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">內臟脂肪 VFL</div>
+                  <div className="font-mono-num text-lg font-bold">
+                    {inbodyAnalysis.latest.visceralFatLevel !== undefined
+                      ? `Lv.${inbodyAnalysis.latest.visceralFatLevel}`
+                      : '—'}
+                  </div>
+                  <DeltaPill
+                    delta={inbodyAnalysis.deltas?.visceralFatLevel}
+                    unit="級"
+                    goodWhenPositive={false}
+                  />
+                </div>
+
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">基礎代謝 BMR</div>
+                  <div className="font-mono-num text-lg font-bold">
+                    {inbodyAnalysis.latest.bmrKcal !== undefined
+                      ? `${inbodyAnalysis.latest.bmrKcal} kcal`
+                      : `${inbodyAnalysis.nutritionTargets?.bmrKcal ?? '—'}*`}
+                  </div>
+                  <DeltaPill
+                    delta={inbodyAnalysis.deltas?.bmrKcal}
+                    unit="kcal"
+                    goodWhenPositive={true}
+                  />
+                </div>
+
+                <div className="surface-card p-3 space-y-1">
+                  <div className="text-[11px] text-[var(--text-secondary)]">FFMI 體格指數</div>
+                  <div className="font-mono-num text-lg font-bold text-[var(--accent)]">
+                    {inbodyAnalysis.ffmi ? inbodyAnalysis.ffmi.value : '待填身高'}
+                  </div>
+                  {inbodyAnalysis.ffmi && (
+                    <div className="text-[10px] text-[var(--text-secondary)]">
+                      {inbodyAnalysis.ffmi.labelZh}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Scientific Analysis Cards: C/I/D, Cycle Verdict & Nutrition Targets */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                {inbodyAnalysis.bodyType && (
+                  <div className="surface-card p-4 space-y-1.5">
+                    <div className="flex items-center gap-2 font-bold text-sm text-[var(--accent)]">
+                      <Sparkles className="w-4 h-4" />
+                      <span>{inbodyAnalysis.bodyType.labelZh}</span>
+                    </div>
+                    <p className="text-[var(--text-secondary)] leading-relaxed">
+                      {inbodyAnalysis.bodyType.detailZh}
+                    </p>
+                    {inbodyAnalysis.ffmKg !== undefined && (
+                      <div className="pt-1 text-[11px] font-mono-num text-[var(--text-primary)]">
+                        去脂體重 (FFM)：<strong>{inbodyAnalysis.ffmKg} kg</strong>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {inbodyAnalysis.cycleVerdict && (
+                  <div
+                    className={`surface-card p-4 space-y-1.5 border ${
+                      inbodyAnalysis.cycleVerdict.code === 'recomp' ||
+                      inbodyAnalysis.cycleVerdict.code === 'lean_bulk' ||
+                      inbodyAnalysis.cycleVerdict.code === 'good_cut'
+                        ? 'border-[var(--ok)]/40 bg-[var(--ok-soft)]'
+                        : inbodyAnalysis.cycleVerdict.code === 'muscle_loss'
+                        ? 'border-[var(--danger)]/40 bg-[var(--danger-soft)]'
+                        : 'border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    <div className="font-bold text-sm">
+                      週期變化診斷：{inbodyAnalysis.cycleVerdict.titleZh}
+                    </div>
+                    <p className="text-[var(--text-secondary)] leading-relaxed">
+                      {inbodyAnalysis.cycleVerdict.detailZh}
+                    </p>
+                  </div>
+                )}
+
+                {inbodyAnalysis.nutritionTargets && (
+                  <div className="surface-card p-4 space-y-2 md:col-span-2">
+                    <div className="font-bold text-sm">
+                      依目前 BMR 與每週 {profile.daysPerWeek} 練估算每日營養目標
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-num">
+                      <div className="elevated-panel p-2.5">
+                        <div className="text-[10px] text-[var(--text-secondary)]">預估維持 TDEE</div>
+                        <div className="font-bold text-sm">
+                          {inbodyAnalysis.nutritionTargets.estimatedTdeeKcal} kcal
+                        </div>
+                      </div>
+                      <div className="elevated-panel p-2.5">
+                        <div className="text-[10px] text-[var(--ok)]">乾淨增肌建議</div>
+                        <div className="font-bold text-sm text-[var(--ok)]">
+                          {inbodyAnalysis.nutritionTargets.leanBulkKcal} kcal
+                        </div>
+                      </div>
+                      <div className="elevated-panel p-2.5">
+                        <div className="text-[10px] text-[var(--info)]">溫和減脂建議</div>
+                        <div className="font-bold text-sm text-[var(--info)]">
+                          {inbodyAnalysis.nutritionTargets.cutKcal} kcal
+                        </div>
+                      </div>
+                      <div className="elevated-panel p-2.5">
+                        <div className="text-[10px] text-[var(--accent)]">每日蛋白質 (1.6-2.2g)</div>
+                        <div className="font-bold text-sm text-[var(--accent)]">
+                          {inbodyAnalysis.nutritionTargets.proteinMinG}–
+                          {inbodyAnalysis.nutritionTargets.proteinMaxG} g
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Segmental Muscle Symmetry & ECW Hydration */}
+              {(inbodyAnalysis.symmetry || inbodyAnalysis.ecwStatus) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  {inbodyAnalysis.symmetry && (
+                    <div className="surface-card p-4 space-y-2.5">
+                      <div className="font-bold text-sm">部位別肌肉左右對稱分析</div>
+                      <div className="space-y-2 font-mono-num">
+                        {inbodyAnalysis.symmetry.leftArmKg && inbodyAnalysis.symmetry.rightArmKg && (
+                          <div className="elevated-panel p-2.5 flex items-center justify-between">
+                            <span>上肢：左 {inbodyAnalysis.symmetry.leftArmKg} kg vs 右 {inbodyAnalysis.symmetry.rightArmKg} kg</span>
+                            <span
+                              className={
+                                Math.abs(inbodyAnalysis.symmetry.armDiffPct ?? 0) >= 5
+                                  ? 'text-[var(--warn)] font-bold'
+                                  : 'text-[var(--ok)]'
+                              }
+                            >
+                              差 {Math.abs(inbodyAnalysis.symmetry.armDiffPct ?? 0)}%
+                            </span>
+                          </div>
+                        )}
+                        {inbodyAnalysis.symmetry.leftLegKg && inbodyAnalysis.symmetry.rightLegKg && (
+                          <div className="elevated-panel p-2.5 flex items-center justify-between">
+                            <span>下肢：左 {inbodyAnalysis.symmetry.leftLegKg} kg vs 右 {inbodyAnalysis.symmetry.rightLegKg} kg</span>
+                            <span
+                              className={
+                                Math.abs(inbodyAnalysis.symmetry.legDiffPct ?? 0) >= 5
+                                  ? 'text-[var(--warn)] font-bold'
+                                  : 'text-[var(--ok)]'
+                              }
+                            >
+                              差 {Math.abs(inbodyAnalysis.symmetry.legDiffPct ?? 0)}%
+                            </span>
+                          </div>
+                        )}
+                        {inbodyAnalysis.symmetry.trunkKg && (
+                          <div className="elevated-panel p-2.5 flex items-center justify-between">
+                            <span>軀幹核心肌肉量</span>
+                            <strong>{inbodyAnalysis.symmetry.trunkKg} kg</strong>
+                          </div>
+                        )}
+                      </div>
+                      {inbodyAnalysis.symmetry.upperLowerNoteZh && (
+                        <p className="text-[11px] text-[var(--text-secondary)]">
+                          {inbodyAnalysis.symmetry.upperLowerNoteZh}
+                        </p>
+                      )}
+                      {inbodyAnalysis.symmetry.imbalanceAlertsZh.map((alert, i) => (
+                        <div
+                          key={i}
+                          className="rounded-lg bg-[var(--warn-soft)] text-[var(--warn)] p-2.5 text-[11px] flex items-start gap-1.5"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span>{alert}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {inbodyAnalysis.ecwStatus && (
+                    <div className="surface-card p-4 space-y-2">
+                      <div className="flex items-center gap-2 font-bold text-sm">
+                        <Droplets className="w-4 h-4 text-[var(--info)]" />
+                        <span>ECW/TBW 水分與恢復指標</span>
+                      </div>
+                      <div className="font-mono-num text-xl font-bold">
+                        {inbodyAnalysis.ecwStatus.ratio.toFixed(3)}
+                      </div>
+                      <p
+                        className={`text-xs leading-relaxed ${
+                          inbodyAnalysis.ecwStatus.level === 'elevated'
+                            ? 'text-[var(--warn)]'
+                            : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {inbodyAnalysis.ecwStatus.noteZh}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Multi-Series Interactive Trend Chart */}
+              <div className="surface-card p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold">體組成趨勢折線圖</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['smm_bfm', '骨骼肌 vs 體脂肪'],
+                        ['pbf', '體脂率 %'],
+                        ['weight', '體重'],
+                        ['score', '評分 / 內臟脂肪'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setChartMode(k)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold ${
+                          chartMode === k
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                            : 'btn-ghost'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {inbodyChartSeries.some((s) => s.points.length > 0) ? (
+                  <MultiLineChart seriesList={inbodyChartSeries} />
+                ) : (
+                  <div className="elevated-panel p-6 text-center text-xs text-[var(--text-secondary)]">
+                    目前切換的指標尚無足夠數據，點上方按鈕匯入 InBody 報告或切換到「體重」檢視。
+                  </div>
+                )}
+              </div>
+
+              {/* History List */}
+              <div className="surface-card p-4 space-y-2.5">
+                <div className="text-xs font-bold">測量歷史紀錄 ({sortedBodyStats.length})</div>
+                {[...sortedBodyStats].reverse().map((s) => {
+                  const open = expandedStatId === s.id;
+                  return (
+                    <div key={s.id} className="elevated-panel p-3 space-y-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setExpandedStatId(open ? null : s.id)}
+                          className="flex flex-wrap items-center gap-2 text-left flex-1 min-w-0 font-mono-num"
+                        >
+                          <span className="text-[var(--text-secondary)]">{s.date}</span>
+                          {s.source === 'inbody' && (
+                            <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] text-[10px] font-sans font-bold">
+                              {s.gymLocation ?? '24/7 InBody'}
+                            </span>
+                          )}
+                          <span className="font-bold">
+                            {formatWeight(s.weightKg, profile.weightUnit)}
+                          </span>
+                          {s.skeletalMuscleMassKg !== undefined && (
+                            <span className="text-[var(--ok)]">
+                              肌 {formatWeight(s.skeletalMuscleMassKg, profile.weightUnit)}
+                            </span>
+                          )}
+                          {s.bodyFatPct !== undefined && (
+                            <span className="text-[var(--warn)]">脂 {s.bodyFatPct}%</span>
+                          )}
+                          {s.inbodyScore !== undefined && (
+                            <span className="text-[var(--info)]">{s.inbodyScore}分</span>
+                          )}
+                          {open ? (
+                            <ChevronUp className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => db.bodyStats.delete(s.id)}
+                          className="p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                          title="刪除紀錄"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {open && (
+                        <div className="pt-2 border-t border-[var(--border-subtle)] grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono-num text-[var(--text-secondary)]">
+                          {s.bodyFatMassKg !== undefined && (
+                            <div>體脂肪重：{s.bodyFatMassKg} kg</div>
+                          )}
+                          {s.bmi !== undefined && <div>BMI：{s.bmi}</div>}
+                          {s.visceralFatLevel !== undefined && (
+                            <div>內臟脂肪：Lv.{s.visceralFatLevel}</div>
+                          )}
+                          {s.bmrKcal !== undefined && <div>BMR：{s.bmrKcal} kcal</div>}
+                          {s.whr !== undefined && <div>腰臀比：{s.whr}</div>}
+                          {s.ecwRatio !== undefined && (
+                            <div>ECW/TBW：{s.ecwRatio.toFixed(3)}</div>
+                          )}
+                          {s.segLeanLeftArmKg !== undefined && (
+                            <div>左上肢：{s.segLeanLeftArmKg} kg</div>
+                          )}
+                          {s.segLeanRightArmKg !== undefined && (
+                            <div>右上肢：{s.segLeanRightArmKg} kg</div>
+                          )}
+                          {s.segLeanTrunkKg !== undefined && (
+                            <div>軀幹：{s.segLeanTrunkKg} kg</div>
+                          )}
+                          {s.segLeanLeftLegKg !== undefined && (
+                            <div>左下肢：{s.segLeanLeftLegKg} kg</div>
+                          )}
+                          {s.segLeanRightLegKg !== undefined && (
+                            <div>右下肢：{s.segLeanRightLegKg} kg</div>
+                          )}
+                          {s.chestCm && <div>胸圍：{s.chestCm} cm</div>}
+                          {s.armCm && <div>臂圍：{s.armCm} cm</div>}
+                          {s.waistCm && <div>腰圍：{s.waistCm} cm</div>}
+                          {s.thighCm && <div>腿圍：{s.thighCm} cm</div>}
+                          {s.note && (
+                            <div className="col-span-2 sm:col-span-4 font-sans text-[var(--text-primary)]">
+                              備註：{s.note}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
         </div>
+      )}
+
+      {showInBodyModal && (
+        <InBodyImportModal
+          profile={profile}
+          onClose={() => setShowInBodyModal(false)}
+        />
       )}
     </div>
   );

@@ -88,6 +88,7 @@ export async function importBackupPayload(
             id: 'default',
             githubToken: current?.githubToken ?? payload.profile.githubToken,
             gistId: current?.gistId ?? payload.profile.gistId,
+            geminiApiKey: current?.geminiApiKey ?? payload.profile.geminiApiKey,
           });
         }
       }

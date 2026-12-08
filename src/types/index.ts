@@ -164,12 +164,14 @@ export interface UserProfile {
   availableEquipment: EquipmentType[];
   weightUnit: 'kg' | 'lb';
   bodyWeightKg: number;
+  heightCm?: number;
   theme: 'dark' | 'light';
   defaultCompoundRestSec: number;
   defaultIsolationRestSec: number;
   appleShortcutName: string;
   githubToken?: string;
   gistId?: string;
+  geminiApiKey?: string;
   lastSyncAt?: number;
   updatedAt: number;
 }
@@ -253,8 +255,29 @@ export interface ActiveSession {
 export interface BodyStatEntry {
   id: string;
   date: string; // YYYY-MM-DD
+  source?: 'manual' | 'inbody';
+  gymLocation?: string;
+  heightCm?: number;
   weightKg: number;
+  skeletalMuscleMassKg?: number;
+  bodyFatMassKg?: number;
   bodyFatPct?: number;
+  bmi?: number;
+  inbodyScore?: number;
+  visceralFatLevel?: number;
+  bmrKcal?: number;
+  whr?: number;
+  totalBodyWaterKg?: number;
+  proteinKg?: number;
+  mineralsKg?: number;
+  ecwRatio?: number;
+  muscleControlKg?: number;
+  fatControlKg?: number;
+  segLeanLeftArmKg?: number;
+  segLeanRightArmKg?: number;
+  segLeanTrunkKg?: number;
+  segLeanLeftLegKg?: number;
+  segLeanRightLegKg?: number;
   chestCm?: number;
   armCm?: number;
   waistCm?: number;

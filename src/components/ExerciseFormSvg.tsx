@@ -4,13 +4,18 @@ import { MovementPattern } from '../types';
 interface ExerciseFormSvgProps {
   pattern: MovementPattern;
   nameZh: string;
+  compact?: boolean;
 }
 
 /**
  * Crisp offline vector biomechanical trajectory diagram rendered cleanly
  * whenever start/end photos are unavailable or offline.
  */
-export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({ pattern, nameZh }) => {
+export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({
+  pattern,
+  nameZh,
+  compact = false,
+}) => {
   const renderDiagram = () => {
     switch (pattern) {
       case 'horizontal_push':
@@ -157,8 +162,15 @@ export const ExerciseFormSvg: React.FC<ExerciseFormSvgProps> = ({ pattern, nameZ
   };
 
   return (
-    <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-canvas)] rounded-lg border border-[var(--border-subtle)] p-3">
-      <svg viewBox="0 0 240 165" className="w-full max-w-[260px] h-auto">
+    <div
+      className={`w-full h-full flex flex-col items-center justify-center bg-[var(--bg-canvas)] rounded-lg ${
+        compact ? 'p-1 [&>svg_text]:hidden' : 'border border-[var(--border-subtle)] p-3'
+      }`}
+    >
+      <svg
+        viewBox={compact ? '25 18 190 126' : '0 0 240 165'}
+        className={`w-full ${compact ? 'h-full' : 'max-w-[260px] h-auto'}`}
+      >
         {renderDiagram()}
       </svg>
     </div>

@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Eye,
   Heart,
+  Play,
   Plus,
   Search,
   Sparkles,
@@ -10,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CustomExerciseModal } from '../components/CustomExerciseModal';
 import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
+import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
 import { MuscleMapSvg } from '../components/MuscleMapSvg';
 import {
   EQUIPMENT_LABELS,
@@ -53,6 +56,8 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   const [selectedResistance, setSelectedResistance] = useState<ResistanceProfile | 'all'>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [showMap, setShowMap] = useState(true);
+  const [showThumbnails, setShowThumbnails] = useState(true);
+  const [autoAnimate, setAutoAnimate] = useState(false);
 
   const [activeExercise, setActiveExercise] = useState<Exercise | null>(null);
   const [customModalEx, setCustomModalEx] = useState<Exercise | 'new' | null>(null);
@@ -295,6 +300,35 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             ))}
           </select>
 
+          <button
+            type="button"
+            onClick={() => setShowThumbnails((s) => !s)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 border transition ${
+              showThumbnails
+                ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)]'
+                : 'btn-ghost'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>預覽圖</span>
+          </button>
+
+          {showThumbnails && (
+            <button
+              type="button"
+              onClick={() => setAutoAnimate((a) => !a)}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 border transition ${
+                autoAnimate
+                  ? 'bg-[var(--info-soft)] border-[var(--info)]/50 text-[var(--info)]'
+                  : 'btn-ghost'
+              }`}
+              title="自動在起點與終點之間輪播動作姿勢"
+            >
+              <Play className={`w-3.5 h-3.5 ${autoAnimate ? 'fill-current' : ''}`} />
+              <span>動態輪播</span>
+            </button>
+          )}
+
           {(selectedSub ||
             selectedGroup !== 'all' ||
             selectedEquipment !== 'all' ||
@@ -331,13 +365,28 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             const rx = getRecommendedPrescription(ex, profile);
             const isSubPrimary = selectedSub ? ex.primaryMuscles.includes(selectedSub) : true;
             return (
-              <button
+              <div
                 key={ex.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => setActiveExercise(ex)}
-                className="surface-card p-3.5 text-left hover:border-[var(--accent)] transition flex flex-col justify-between gap-2.5"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveExercise(ex);
+                  }
+                }}
+                className="surface-card p-3.5 text-left hover:border-[var(--accent)] transition flex flex-col justify-between gap-2.5 cursor-pointer focus:outline-none focus:border-[var(--accent)]"
               >
-                <div className="space-y-1.5">
+                <div className="space-y-2">
+                  {showThumbnails && (
+                    <ExerciseThumbnail
+                      exercise={ex}
+                      size="card"
+                      autoAnimate={autoAnimate}
+                    />
+                  )}
+
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-bold text-sm text-[var(--text-primary)] leading-snug">
@@ -352,7 +401,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                     )}
                   </div>
 
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {ex.primaryMuscles.map((m) => (
                       <span
                         key={m}
@@ -377,16 +426,21 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 flex-wrap text-[11px] text-[var(--text-secondary)]">
                   <span className="inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-[var(--accent)]" />
-                    建議 <strong className="font-mono-num text-[var(--text-primary)]">{rx.setsMin}-{rx.setsMax}組 × {rx.repMin}-{rx.repMax}下</strong>
+                    <Sparkles className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                    <span>
+                      建議{' '}
+                      <strong className="font-mono-num text-[var(--text-primary)]">
+                        {rx.setsMin}-{rx.setsMax}組 × {rx.repMin}-{rx.repMax}下
+                      </strong>
+                    </span>
                   </span>
-                  <span className="text-[var(--danger)] font-medium">
-                    {ex.commonErrors.length} 常見錯誤
+                  <span className="text-[var(--danger)] font-medium shrink-0">
+                    {ex.commonErrors.length} 個常見錯誤
                   </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

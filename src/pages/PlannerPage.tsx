@@ -11,6 +11,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
 import { EQUIPMENT_LABELS, SET_TYPE_LABELS } from '../data/exercises';
 import { MUSCLE_GROUPS, MUSCLE_GROUP_ORDER, SUB_MUSCLES } from '../data/muscles';
 import { db } from '../db/database';
@@ -527,28 +528,31 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                         key={item.id}
                         className="elevated-panel p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="space-y-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono-num text-[var(--text-muted)]">
-                              #{idx + 1}
-                            </span>
-                            <span className="font-bold text-sm truncate">
-                              {ex.nameZh}
-                            </span>
-                            {item.supersetGroup && (
-                              <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px] font-bold">
-                                超級組 {item.supersetGroup}
+                        <div className="flex items-center gap-3 min-w-0">
+                          <ExerciseThumbnail exercise={ex} size="sm" />
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-mono-num text-[var(--text-muted)]">
+                                #{idx + 1}
                               </span>
+                              <span className="font-bold text-sm truncate">
+                                {ex.nameZh}
+                              </span>
+                              {item.supersetGroup && (
+                                <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px] font-bold">
+                                  超級組 {item.supersetGroup}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-secondary)] flex flex-wrap gap-2">
+                              <span>{ex.nameEn}</span>
+                              <span>·</span>
+                              <span>{EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}</span>
+                            </div>
+                            {item.note && (
+                              <p className="text-[11px] text-[var(--info)]">{item.note}</p>
                             )}
                           </div>
-                          <div className="text-[11px] text-[var(--text-secondary)] flex flex-wrap gap-2">
-                            <span>{ex.nameEn}</span>
-                            <span>·</span>
-                            <span>{EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}</span>
-                          </div>
-                          {item.note && (
-                            <p className="text-[11px] text-[var(--info)]">{item.note}</p>
-                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -831,12 +835,15 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
                   key={ex.id}
                   type="button"
                   onClick={() => handleAddExerciseToDay(ex)}
-                  className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2"
+                  className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2.5"
                 >
-                  <div>
-                    <div className="font-semibold text-sm">{ex.nameZh}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      {ex.nameEn} · {EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ExerciseThumbnail exercise={ex} size="sm" />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm truncate">{ex.nameZh}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                        {ex.nameEn} · {EQUIPMENT_LABELS[ex.equipment].split(' ')[0]}
+                      </div>
                     </div>
                   </div>
                   <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">

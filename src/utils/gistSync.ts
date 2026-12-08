@@ -13,8 +13,9 @@ function stripSecretsFromPayload(payload: GymBookBackupPayload): GymBookBackupPa
     ...payload,
     profile: {
       ...payload.profile,
-      // Never upload the PAT itself into the gist payload
+      // Never upload local API keys or PAT into the gist payload
       githubToken: undefined,
+      geminiApiKey: undefined,
     },
   };
 }

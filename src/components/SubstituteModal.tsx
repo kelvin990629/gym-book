@@ -4,6 +4,7 @@ import { EQUIPMENT_LABELS, RESISTANCE_LABELS } from '../data/exercises';
 import { SUB_MUSCLES } from '../data/muscles';
 import { findBestSubstitutes } from '../engine/prescription';
 import { EquipmentType, Exercise } from '../types';
+import { ExerciseThumbnail } from './ExerciseThumbnail';
 
 interface SubstituteModalProps {
   sourceExercise: Exercise;
@@ -53,23 +54,26 @@ export const SubstituteModal: React.FC<SubstituteModalProps> = ({
               key={sub.id}
               type="button"
               onClick={() => onSelectSubstitute(sub)}
-              className="w-full text-left elevated-panel p-3.5 hover:border-[var(--accent)] transition flex items-start justify-between gap-3"
+              className="w-full text-left elevated-panel p-3.5 hover:border-[var(--accent)] transition flex items-center justify-between gap-3"
             >
-              <div className="space-y-1">
-                <div className="font-semibold text-sm text-[var(--text-primary)]">
-                  {sub.nameZh}
-                </div>
-                <div className="text-xs text-[var(--text-secondary)]">{sub.nameEn}</div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)]">
-                    {EQUIPMENT_LABELS[sub.equipment]}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[11px] text-[var(--accent)]">
-                    {sub.primaryMuscles.map((m) => SUB_MUSCLES[m].nameZh.split('（')[0]).join(' / ')}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-muted)]">
-                    {RESISTANCE_LABELS[sub.resistanceProfile]}
-                  </span>
+              <div className="flex items-center gap-3 min-w-0">
+                <ExerciseThumbnail exercise={sub} size="sm" />
+                <div className="space-y-1 min-w-0">
+                  <div className="font-semibold text-sm text-[var(--text-primary)] truncate">
+                    {sub.nameZh}
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)] truncate">{sub.nameEn}</div>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-secondary)]">
+                      {EQUIPMENT_LABELS[sub.equipment]}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[11px] text-[var(--accent)]">
+                      {sub.primaryMuscles.map((m) => SUB_MUSCLES[m].nameZh.split('（')[0]).join(' / ')}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[var(--bg-surface)] text-[11px] text-[var(--text-muted)]">
+                      {RESISTANCE_LABELS[sub.resistanceProfile]}
+                    </span>
+                  </div>
                 </div>
               </div>
               <span className="shrink-0 px-2.5 py-1.5 rounded-lg btn-accent text-xs">

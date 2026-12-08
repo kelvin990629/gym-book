@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { ExerciseDemoVisual } from '../components/ExerciseDemoVisual';
+import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
 import { PlateCalculatorModal } from '../components/PlateCalculatorModal';
 import { SubstituteModal } from '../components/SubstituteModal';
 import { WorkoutSummaryModal } from '../components/WorkoutSummaryModal';
@@ -500,21 +501,24 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
               <div key={lex.id} className="surface-card p-3.5 space-y-3">
                 {/* Card Header */}
                 <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-base truncate">{ex.nameZh}</h3>
-                      {lex.supersetGroup && (
-                        <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px] font-bold">
-                          超級組 {lex.supersetGroup}
-                        </span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ExerciseThumbnail exercise={ex} size="sm" />
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <h3 className="font-bold text-base truncate">{ex.nameZh}</h3>
+                        {lex.supersetGroup && (
+                          <span className="px-1.5 py-0.5 rounded bg-[var(--ok-soft)] text-[var(--ok)] text-[10px] font-bold">
+                            超級組 {lex.supersetGroup}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">{ex.nameEn}</div>
+                      {(ov?.seatSetting || ov?.gripSetting || lex.note) && (
+                        <div className="text-[11px] text-[var(--info)] pt-0.5">
+                          📌 {[ov?.seatSetting, ov?.gripSetting, lex.note].filter(Boolean).join(' · ')}
+                        </div>
                       )}
                     </div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">{ex.nameEn}</div>
-                    {(ov?.seatSetting || ov?.gripSetting || lex.note) && (
-                      <div className="text-[11px] text-[var(--info)] pt-0.5">
-                        📌 {[ov?.seatSetting, ov?.gripSetting, lex.note].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
@@ -848,13 +852,16 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                   key={ex.id}
                   type="button"
                   onClick={() => handleAddExercise(ex)}
-                  className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2"
+                  className="w-full text-left elevated-panel p-3 hover:border-[var(--accent)] flex items-center justify-between gap-2.5"
                 >
-                  <div>
-                    <div className="font-semibold text-sm">{ex.nameZh}</div>
-                    <div className="text-[11px] text-[var(--text-secondary)]">{ex.nameEn}</div>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <ExerciseThumbnail exercise={ex} size="sm" />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm truncate">{ex.nameZh}</div>
+                      <div className="text-[11px] text-[var(--text-secondary)] truncate">{ex.nameEn}</div>
+                    </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg btn-accent text-xs">加入</span>
+                  <span className="px-2.5 py-1 rounded-lg btn-accent text-xs shrink-0">加入</span>
                 </button>
               ))}
             </div>
