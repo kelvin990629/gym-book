@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_EXERCISES } from '../data/exercises';
 import { BUILT_IN_TEMPLATES } from '../data/templates';
+import { calculateMuscleRecovery } from '../engine/prescription';
 import { Exercise, LoggedSet, WorkoutLog } from '../types';
 import {
   buildActiveSessionFromDay,
+  buildPastWorkoutLog,
+  combineLocalDateTime,
   createWarmupSetForExercise,
   evaluateSessionPrs,
+  toLocalDateTimeParts,
 } from '../utils/session';
 import { computeRemainingSeconds } from '../utils/timer';
 
@@ -155,5 +159,54 @@ describe('Gym Session, PR Evaluation, Warmup & Epoch Timer', () => {
     expect(computeRemainingSeconds(endAtMs, startMs + 90_000)).toBe(0);
     expect(computeRemainingSeconds(endAtMs, startMs + 120_000)).toBe(0);
     expect(computeRemainingSeconds(null, startMs)).toBe(0);
+  });
+
+  it('builds a backfilled past workout log and updates muscle recovery accurately', () => {
+    const nowMs = Date.now();
+    const yesterdayMs = nowMs - 25 * 3600 * 1000;
+    const parts = toLocalDateTimeParts(yesterdayMs);
+    const reconstructed = combineLocalDateTime(parts.date, parts.time);
+    expect(Math.abs(reconstructed - yesterdayMs)).toBeLessThan(65_000);
+
+    const pastLog = buildPastWorkoutLog({
+      dayName: '背部訓練（補登）',
+      startedAt: nowMs - 25 * 3600 * 1000,
+      durationMin: 60,
+      exercises: [
+        {
+          id: 'p1',
+          exerciseId: 'pullups',
+          sets: [
+            { id: 's1', setType: 'working', weightKg: 0, reps: 10, completed: true },
+            { id: 's2', setType: 'working', weightKg: 0, reps: 10, completed: true },
+            { id: 's3', setType: 'working', weightKg: 0, reps: 9, completed: true },
+          ],
+        },
+        {
+          id: 'p2',
+          exerciseId: 'seated_cable_row_wide',
+          sets: [
+            { id: 's4', setType: 'working', weightKg: 50, reps: 12, completed: true },
+            { id: 's5', setType: 'working', weightKg: 50, reps: 12, completed: true },
+            { id: 's6', setType: 'working', weightKg: 50, reps: 12, completed: true },
+          ],
+        },
+      ],
+    });
+
+    expect(pastLog.totalWorkingSets).toBe(6);
+    expect(pastLog.durationSec).toBe(3600);
+    expect(pastLog.totalVolumeKg).toBe(1800);
+
+    const recovery = calculateMuscleRecovery([pastLog], EXERCISES_MAP, nowMs);
+    // Ended 24 hours ago; lats recoveryHours is 60 => 24/60 = 40% (fatigued)
+    expect(recovery.lats.hoursSinceLastTrained).toBe(24);
+    expect(recovery.lats.recoveryPct).toBe(40);
+    expect(recovery.lats.status).toBe('fatigued');
+    expect(recovery.lats.weeklyEffectiveSets).toBeGreaterThan(0);
+
+    expect(recovery.upper_back.status).toBe('fatigued');
+    expect(recovery.quads.recoveryPct).toBe(100);
+    expect(recovery.quads.status).toBe('fresh');
   });
 });

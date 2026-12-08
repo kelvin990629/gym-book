@@ -8,6 +8,7 @@ import {
   WorkoutLog,
 } from '../types';
 import {
+  computeWorkoutTotals,
   estimate1RM,
   fromInputWeight,
   getPreviousExercisePerformance,
@@ -119,5 +120,62 @@ export function createWarmupSetForExercise(
     reps: 10,
     rir: 4,
     completed: false,
+  };
+}
+
+export interface PastWorkoutInput {
+  dayName: string;
+  routineName?: string;
+  startedAt: number;
+  durationMin: number;
+  exercises: LoggedExercise[];
+  notes?: string;
+}
+
+export function toLocalDateTimeParts(ms: number): { date: string; time: string } {
+  const d = new Date(ms);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hours = String(d.getHours()).padStart(2, '0');
+  const mins = String(d.getMinutes()).padStart(2, '0');
+  return {
+    date: `${year}-${month}-${day}`,
+    time: `${hours}:${mins}`,
+  };
+}
+
+export function combineLocalDateTime(dateStr: string, timeStr: string): number {
+  const dateMatch = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const timeMatch = timeStr.trim().match(/^(\d{2}):(\d{2})$/);
+  if (!dateMatch) return Date.now();
+  const y = Number(dateMatch[1]);
+  const m = Number(dateMatch[2]) - 1;
+  const d = Number(dateMatch[3]);
+  const hh = timeMatch ? Number(timeMatch[1]) : 20;
+  const mm = timeMatch ? Number(timeMatch[2]) : 0;
+  const local = new Date(y, m, d, hh, mm, 0, 0);
+  return Number.isFinite(local.getTime()) ? local.getTime() : Date.now();
+}
+
+export function buildPastWorkoutLog(input: PastWorkoutInput): WorkoutLog {
+  const durationSec = Math.max(60, Math.round(input.durationMin * 60));
+  const startedAt = Number.isFinite(input.startedAt)
+    ? input.startedAt
+    : Date.now() - durationSec * 1000;
+  const endedAt = startedAt + durationSec * 1000;
+  const totals = computeWorkoutTotals(input.exercises);
+
+  return {
+    id: `log_past_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    routineName: input.routineName?.trim() || '補登過往訓練',
+    dayName: input.dayName.trim() || '過往訓練紀錄',
+    startedAt,
+    endedAt,
+    durationSec,
+    totalVolumeKg: totals.totalVolumeKg,
+    totalWorkingSets: totals.totalWorkingSets,
+    exercises: input.exercises,
+    notes: input.notes?.trim() || undefined,
   };
 }

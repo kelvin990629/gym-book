@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   Award,
+  CalendarClock,
   ChevronDown,
   ChevronUp,
   Droplets,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import { InBodyImportModal } from '../components/InBodyImportModal';
 import { MuscleMapSvg } from '../components/MuscleMapSvg';
+import { PastWorkoutModal } from '../components/PastWorkoutModal';
 import { ALL_SUB_MUSCLE_IDS, SUB_MUSCLES } from '../data/muscles';
 import { db } from '../db/database';
 import { analyzeInBodyHistory } from '../engine/inbody';
@@ -227,6 +229,8 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   const [selectedMuscle, setSelectedMuscle] = useState<SubMuscleId | null>('upper_chest');
 
   const [showInBodyModal, setShowInBodyModal] = useState(false);
+  const [showPastModal, setShowPastModal] = useState(false);
+  const [pastSavedToast, setPastSavedToast] = useState<string | null>(null);
   const [showQuickManualForm, setShowQuickManualForm] = useState(false);
   const [chartMode, setChartMode] = useState<InBodyChartMode>('smm_bfm');
   const [expandedStatId, setExpandedStatId] = useState<string | null>(null);
@@ -476,14 +480,30 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
   return (
     <div className="space-y-4">
       {/* Header + Overview Cards */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-          訓練進度、肌群熱圖與 24/7 InBody 分析
-        </h1>
-        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-          檢視 27 個細部肌群恢復率、力量 1RM 成長曲線，並匯入 24/7 InBody 追蹤肌肉脂肪變化
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            訓練進度、肌群熱圖與 24/7 InBody 分析
+          </h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+            檢視 27 個細部肌群恢復率、力量 1RM 成長曲線，並匯入 24/7 InBody 追蹤肌肉脂肪變化
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowPastModal(true)}
+          className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
+        >
+          <CalendarClock className="w-4 h-4" />
+          <span>補登過往訓練</span>
+        </button>
       </div>
+
+      {pastSavedToast && (
+        <div className="rounded-xl bg-[var(--ok-soft)] border border-[var(--ok)]/40 text-[var(--ok)] px-3.5 py-2.5 text-xs">
+          {pastSavedToast}
+        </div>
+      )}
 
       <div className="grid grid-cols-3 gap-2.5">
         <div className="surface-card p-3">
@@ -1322,6 +1342,24 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         <InBodyImportModal
           profile={profile}
           onClose={() => setShowInBodyModal(false)}
+        />
+      )}
+
+      {showPastModal && (
+        <PastWorkoutModal
+          allExercises={allExercises}
+          allExercisesMap={allExercisesMap}
+          workoutLogs={workoutLogs}
+          profile={profile}
+          onSaved={(log) => {
+            setShowPastModal(false);
+            setSubTab('heatmap');
+            setPastSavedToast(
+              `已補登「${log.dayName}」！肌群恢復熱圖與近 7 日組數已立即更新。`
+            );
+            window.setTimeout(() => setPastSavedToast(null), 5000);
+          }}
+          onClose={() => setShowPastModal(false)}
         />
       )}
     </div>

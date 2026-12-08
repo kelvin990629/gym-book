@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRightLeft,
   Calculator,
+  CalendarClock,
   Check,
   ChevronDown,
   ChevronUp,
@@ -20,6 +21,7 @@ import { ExerciseDemoVisual } from '../components/ExerciseDemoVisual';
 import { ExerciseDetailModal } from '../components/ExerciseDetailModal';
 import { ExerciseThumbnail } from '../components/ExerciseThumbnail';
 import { NumericCellInput } from '../components/NumericCellInput';
+import { PastWorkoutModal } from '../components/PastWorkoutModal';
 import { PlateCalculatorModal } from '../components/PlateCalculatorModal';
 import { SubstituteModal } from '../components/SubstituteModal';
 import { WorkoutSummaryModal } from '../components/WorkoutSummaryModal';
@@ -31,6 +33,7 @@ import {
 } from '../engine/prescription';
 import {
   ActiveSession,
+  AppTab,
   Exercise,
   ExerciseOverride,
   LoggedSet,
@@ -69,6 +72,7 @@ interface WorkoutPageProps {
   ) => Promise<void>;
   onStartRestTimer: (seconds: number) => void;
   onStopRestTimer: () => void;
+  onNavigate?: (tab: AppTab) => void;
 }
 
 const SET_TYPE_CYCLE: SetType[] = [
@@ -91,6 +95,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   onSaveOverride,
   onStartRestTimer,
   onStopRestTimer,
+  onNavigate,
 }) => {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [expandedGuideExId, setExpandedGuideExId] = useState<string | null>(null);
@@ -102,6 +107,8 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
   } | null>(null);
   const [addExerciseOpen, setAddExerciseOpen] = useState(false);
   const [addSearch, setAddSearch] = useState('');
+  const [showPastModal, setShowPastModal] = useState(false);
+  const [pastToast, setPastToast] = useState<string | null>(null);
 
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
@@ -352,15 +359,40 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
               自動帶入上次重量與漸進目標、一鍵展開姿勢修正卡、完訓自動計 PR 與支援 Apple Watch 同步
             </p>
           </div>
-          <button
-            type="button"
-            onClick={startBlankSession}
-            className="px-4 py-2.5 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            <span>空白自由訓練</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPastModal(true)}
+              className="px-3.5 py-2.5 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <CalendarClock className="w-4 h-4 text-[var(--accent)]" />
+              <span>補登過往訓練</span>
+            </button>
+            <button
+              type="button"
+              onClick={startBlankSession}
+              className="px-4 py-2.5 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              <span>空白自由訓練</span>
+            </button>
+          </div>
         </div>
+
+        {pastToast && (
+          <div className="rounded-xl bg-[var(--ok-soft)] border border-[var(--ok)]/40 text-[var(--ok)] px-3.5 py-2.5 text-xs flex items-center justify-between gap-2">
+            <span>{pastToast}</span>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('progress')}
+                className="font-bold underline shrink-0"
+              >
+                查看恢復熱圖
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Routines Quick Launch */}
         <div className="space-y-3">
@@ -538,6 +570,23 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
             baselinePrNames={summaryModal.baselinePrNames}
             profile={profile}
             onClose={() => setSummaryModal(null)}
+          />
+        )}
+
+        {showPastModal && (
+          <PastWorkoutModal
+            allExercises={allExercises}
+            allExercisesMap={allExercisesMap}
+            workoutLogs={workoutLogs}
+            profile={profile}
+            onSaved={(log) => {
+              setShowPastModal(false);
+              setPastToast(
+                `已補登「${log.dayName}」過往紀錄！肌群恢復狀態與近 7 日組數已同步更新`
+              );
+              window.setTimeout(() => setPastToast(null), 5000);
+            }}
+            onClose={() => setShowPastModal(false)}
           />
         )}
       </div>

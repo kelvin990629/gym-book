@@ -477,6 +477,7 @@ export function App() {
               onSaveOverride={handleSaveOverride}
               onStartRestTimer={startRestTimer}
               onStopRestTimer={stopRestTimer}
+              onNavigate={navigate}
             />
           )}
           {tab === 'progress' && (
