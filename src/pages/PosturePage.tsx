@@ -284,24 +284,16 @@ export const PosturePage: React.FC<PosturePageProps> = ({
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            {bi('體態矯正與線上影片跟練室', 'Posture Studio & Video Follow-Along')}
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            {bi(
-              '貼上 YouTube 跟練影片自動拆解動作清單、即時跟練計時，並無痛追蹤從「徒手」到「居家啞鈴／槓鈴」的每一次加重成長',
-              'Import workout video links to extract checklists & timers, and track progression from bodyweight to home dumbbells & barbells'
-            )}
-          </p>
-        </div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          {bi('體態與跟練', 'Posture')}
+        </h1>
         <button
           type="button"
           onClick={() => setImportModalTarget('new')}
-          className="px-3.5 py-2.5 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
+          className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4" />
-          <span>{bi('匯入跟練影片', 'Import Video')}</span>
+          <span>{bi('匯入影片', 'Import Video')}</span>
         </button>
       </div>
 
@@ -313,7 +305,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
             onClick={() => onNavigate('planner')}
             className="font-bold underline shrink-0"
           >
-            {bi('前往課表規劃', 'Open Planner')}
+            {bi('前往課表', 'Open Planner')}
           </button>
         </div>
       )}
@@ -331,7 +323,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
         >
           <Film className="w-3.5 h-3.5" />
           <span>
-            {bi(`影片跟練 (${videoWorkouts.length})`, `Videos (${videoWorkouts.length})`)}
+            {bi(`影片 (${videoWorkouts.length})`, `Videos (${videoWorkouts.length})`)}
           </span>
         </button>
         <button
@@ -344,7 +336,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           }`}
         >
           <HeartHandshake className="w-3.5 h-3.5" />
-          <span>{bi('體態矯正專區', 'Posture Rehab')}</span>
+          <span>{bi('矯正', 'Rehab')}</span>
         </button>
         <button
           type="button"
@@ -356,7 +348,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           }`}
         >
           <Dumbbell className="w-3.5 h-3.5" />
-          <span>{bi('徒手→啞鈴槓鈴', 'Home Weights')}</span>
+          <span>{bi('加重', 'Weights')}</span>
         </button>
       </div>
 
@@ -366,7 +358,7 @@ export const PosturePage: React.FC<PosturePageProps> = ({
           <div className="grid grid-cols-3 gap-2.5">
             <div className="surface-card p-3">
               <div className="text-[11px] text-[var(--text-secondary)]">
-                {bi('已匯入影片課表', 'Saved Video Routines')}
+                {bi('影片課表', 'Videos')}
               </div>
               <div className="font-mono-num text-xl font-bold mt-0.5">
                 {videoWorkouts.length}
@@ -374,38 +366,35 @@ export const PosturePage: React.FC<PosturePageProps> = ({
             </div>
             <div className="surface-card p-3">
               <div className="text-[11px] text-[var(--text-secondary)]">
-                {bi('累計跟練打卡', 'Sessions Logged')}
+                {bi('跟練打卡', 'Sessions')}
               </div>
               <div className="font-mono-num text-xl font-bold mt-0.5">
-                {videoLogs.length} {bi('次', '')}
+                {videoLogs.length}
               </div>
             </div>
             <div className="surface-card p-3">
               <div className="text-[11px] text-[var(--text-secondary)]">
-                {bi('加負重進階場次', 'Weighted Sessions')}
+                {bi('加負重次', 'Weighted')}
               </div>
               <div className="font-mono-num text-xl font-bold mt-0.5 text-[var(--accent)]">
-                {weightedLogCount} {bi('次', '')}
+                {weightedLogCount}
               </div>
             </div>
           </div>
 
           {videoWorkouts.length === 0 ? (
             <div className="surface-card p-6 sm:p-8 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center mx-auto">
-                <Film className="w-6 h-6" />
+              <div className="w-11 h-11 rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center mx-auto">
+                <Film className="w-5 h-5" />
               </div>
               <div className="space-y-1 max-w-md mx-auto">
-                <h2 className="font-bold text-base">
-                  {bi(
-                    '把喜歡的線上跟練影片存進專屬訓練表！',
-                    'Save Your Favorite Online Follow-Along Videos!'
-                  )}
+                <h2 className="font-bold text-sm">
+                  {bi('匯入線上跟練影片', 'Follow-Along Video Workouts')}
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                   {bi(
-                    '只要貼上 YouTube 影片網址＋影片簡介時間軸（免 API Key 即時解析），系統就會拆出動作清單與時間點跳轉、內建秒數倒數計時，還能讓她在每個動作隨時紀錄「徒手 → 1–5kg 啞鈴 → 槓鈴」的進步重量！',
-                    'Paste any YouTube URL and its description chapters (zero API keys needed) to build an interactive checklist with timestamps, hold timers, and progression tracking from bodyweight to dumbbells & barbells.'
+                    '貼上 YouTube 網址與章節清單，即可跟練計時並記錄徒手／啞鈴／槓鈴重量。',
+                    'Paste a YouTube URL & chapters to track sets, timers, and weights.'
                   )}
                 </p>
               </div>
@@ -413,17 +402,17 @@ export const PosturePage: React.FC<PosturePageProps> = ({
                 <button
                   type="button"
                   onClick={() => setImportModalTarget('new')}
-                  className="px-4 py-2.5 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>{bi('立刻匯入第一支跟練影片', 'Import Your First Video')}</span>
+                  <span>{bi('匯入影片', 'Import Video')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSubTab('posture')}
-                  className="px-4 py-2.5 rounded-xl btn-ghost text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl btn-ghost text-xs font-semibold"
                 >
-                  {bi('先瀏覽內建體態矯正課表', 'Browse Posture Rehab Guides')}
+                  {bi('瀏覽矯正', 'Browse Rehab')}
                 </button>
               </div>
             </div>

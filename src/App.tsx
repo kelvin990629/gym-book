@@ -80,7 +80,7 @@ function getTabFromHash(): AppTab {
     return 'progress';
   }
   const clean = hash.replace(/^#\/?/, '') as AppTab;
-  return VALID_TABS.includes(clean) ? clean : 'atlas';
+  return VALID_TABS.includes(clean) ? clean : 'workout';
 }
 
 export function App() {
@@ -370,25 +370,25 @@ export function App() {
     mobileLabel: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'atlas', label: bi('動作百科', 'Exercise Atlas'), mobileLabel: bi('百科', 'Atlas'), icon: BookOpen },
-    { id: 'posture', label: bi('體態/影片跟練', 'Posture & Video'), mobileLabel: bi('體態跟練', 'Posture'), icon: PlayCircle },
-    { id: 'planner', label: bi('課表規劃', 'Split Planner'), mobileLabel: bi('課表', 'Plan'), icon: CalendarRange },
-    { id: 'workout', label: bi('即時紀錄', 'Live Workout'), mobileLabel: bi('紀錄', 'Train'), icon: Dumbbell },
-    { id: 'progress', label: bi('進度熱圖', 'Progress & Cardio'), mobileLabel: bi('進度', 'Progress'), icon: Activity },
-    { id: 'methods', label: bi('訓練法/設定', 'Methods & Settings'), mobileLabel: bi('設定', 'Settings'), icon: GraduationCap },
+    { id: 'workout', label: bi('訓練', 'Train'), mobileLabel: bi('訓練', 'Train'), icon: Dumbbell },
+    { id: 'planner', label: bi('課表', 'Plan'), mobileLabel: bi('課表', 'Plan'), icon: CalendarRange },
+    { id: 'progress', label: bi('進度', 'Progress'), mobileLabel: bi('進度', 'Progress'), icon: Activity },
+    { id: 'atlas', label: bi('動作百科', 'Atlas'), mobileLabel: bi('百科', 'Atlas'), icon: BookOpen },
+    { id: 'posture', label: bi('體態', 'Posture'), mobileLabel: bi('體態', 'Posture'), icon: PlayCircle },
+    { id: 'methods', label: bi('設定', 'Settings'), mobileLabel: bi('設定', 'Settings'), icon: GraduationCap },
   ];
 
   if (!ready) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-secondary)] text-sm">
-        {bi('正在初始化 GymBook 本地訓練資料庫...', 'Initializing local GymBook database...')}
+        {bi('載入中...', 'Loading...')}
       </div>
     );
   }
 
   const pageFallback = (
     <div className="surface-card p-8 text-center text-xs text-[var(--text-secondary)]">
-      {bi('載入功能模組中...', 'Loading module...')}
+      {bi('載入中...', 'Loading...')}
     </div>
   );
 
@@ -396,20 +396,13 @@ export function App() {
     <LanguageProvider language={lang}>
       <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col md:flex-row">
         {/* Desktop Left Navigation Rail */}
-        <aside className="hidden md:flex md:flex-col md:w-60 md:shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 justify-between sticky top-0 h-screen">
+        <aside className="hidden md:flex md:flex-col md:w-56 md:shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 justify-between sticky top-0 h-screen">
           <div className="space-y-6">
             <div className="flex items-center gap-2.5 px-2">
-              <div className="w-9 h-9 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-black">
-                <Dumbbell className="w-5 h-5" />
+              <div className="w-8 h-8 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center font-black">
+                <Dumbbell className="w-4 h-4" />
               </div>
-              <div>
-                <div className="font-bold text-base tracking-tight leading-none">
-                  GymBook
-                </div>
-                <div className="text-[11px] text-[var(--text-secondary)] mt-1">
-                  {bi('重訓手冊 · 科學訓練系統', 'Strength & Hypertrophy Handbook')}
-                </div>
-              </div>
+              <div className="font-bold text-base tracking-tight">GymBook</div>
             </div>
 
             <nav className="space-y-1">
@@ -448,7 +441,7 @@ export function App() {
                 className="w-full p-2.5 rounded-xl bg-[var(--ok-soft)] border border-[var(--ok)]/40 text-[var(--ok)] text-xs font-semibold flex items-center justify-between"
               >
                 <span className="truncate">
-                  {bi('訓練進行中：返回紀錄', 'Active workout: Resume')}
+                  {bi('繼續訓練', 'Resume')}
                 </span>
                 <Play className="w-3.5 h-3.5 fill-current shrink-0" />
               </button>
@@ -459,7 +452,7 @@ export function App() {
               className="w-full px-3 py-2 rounded-xl btn-ghost text-xs font-semibold flex items-center justify-center gap-1.5"
             >
               <Calculator className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>{bi('槓片配重計算器', 'Plate Calculator')}</span>
+              <span>{bi('槓片計算', 'Plates')}</span>
             </button>
           </div>
         </aside>
@@ -470,9 +463,7 @@ export function App() {
             <div className="w-7 h-7 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center">
               <Dumbbell className="w-4 h-4" />
             </div>
-            <span className="font-bold text-sm tracking-tight">
-              {bi('GymBook 重訓手冊', 'GymBook')}
-            </span>
+            <span className="font-bold text-sm tracking-tight">GymBook</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -498,7 +489,7 @@ export function App() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 pb-24 md:pb-8">
+        <main className="flex-1 min-w-0 max-w-5xl w-full mx-auto px-3 sm:px-6 py-4 pb-24 md:pb-8">
           {pwaState.needRefresh && (
             <div className="mb-3 rounded-xl border border-[var(--info)]/40 bg-[var(--info-soft)] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
               <span className="font-medium text-[var(--text-primary)]">

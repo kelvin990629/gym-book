@@ -4,12 +4,12 @@
 
 :root,
 [data-theme="dark"] {
-  --bg-canvas: #0B0D10;
-  --bg-surface: #13171D;
-  --bg-elevated: #1B212A;
-  --bg-hover: #222A35;
-  --border-subtle: #26303D;
-  --border-strong: #374557;
+  --bg-canvas: #090B0E;
+  --bg-surface: #12151B;
+  --bg-elevated: #1A1F28;
+  --bg-hover: #222936;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
   --text-primary: #F4F6F8;
   --text-secondary: #98A3B3;
   --text-muted: #6C7787;
@@ -31,12 +31,12 @@
 }
 
 [data-theme="light"] {
-  --bg-canvas: #F5F7FA;
+  --bg-canvas: #F6F7F9;
   --bg-surface: #FFFFFF;
   --bg-elevated: #EBEEF3;
   --bg-hover: #E1E6EE;
-  --border-subtle: #D5DCE6;
-  --border-strong: #B6C2D2;
+  --border-subtle: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.18);
   --text-primary: #111827;
   --text-secondary: #4B5563;
   --text-muted: #6B7280;
@@ -112,7 +112,7 @@ body {
 .surface-card {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 0.875rem;
+  border-radius: 1rem;
 }
 
 .elevated-panel {
@@ -137,15 +137,28 @@ body {
 }
 
 .btn-ghost {
-  background-color: var(--bg-elevated);
+  background-color: transparent;
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .btn-ghost:hover {
-  background-color: var(--bg-hover);
+  background-color: var(--bg-elevated);
   border-color: var(--border-strong);
+}
+
+.settings-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.settings-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.settings-disclosure[open] > summary .disclosure-chevron {
+  transform: rotate(180deg);
 }
 
 input[type="number"]::-webkit-inner-spin-button,

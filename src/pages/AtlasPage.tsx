@@ -1,13 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
-  ChevronDown,
-  ChevronUp,
+  Activity,
   Eye,
   Heart,
   Play,
   Plus,
   Search,
-  Sparkles,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { CustomExerciseModal } from '../components/CustomExerciseModal';
@@ -65,7 +64,8 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
   const [selectedEquipment, setSelectedEquipment] = useState<EquipmentType | 'all'>('all');
   const [selectedResistance, setSelectedResistance] = useState<ResistanceProfile | 'all'>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
-  const [showMap, setShowMap] = useState(true);
+  const [showMap, setShowMap] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [showThumbnails, setShowThumbnails] = useState(true);
   const [autoAnimate, setAutoAnimate] = useState(false);
 
@@ -148,20 +148,20 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
     });
   };
 
+  const hasExtraFilter =
+    selectedEquipment !== 'all' || selectedResistance !== 'all' || !showThumbnails || autoAnimate;
+
   return (
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
+        <div className="flex items-center gap-2">
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            {bi('動作百科與解剖指南', 'Exercise Atlas & Anatomy Guide')}
+            {bi('動作百科', 'Exercise Atlas')}
           </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            {bi(
-              `收錄 ${allExercises.length} 個王牌動作 · 覆蓋 27 個解剖細部部位、正確示範與常見錯誤修正`,
-              `${allExercises.length} curated exercises · Covering 27 sub-muscles, proper form & common mistake fixes`
-            )}
-          </p>
+          <span className="px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[11px] font-mono-num text-[var(--text-secondary)]">
+            {allExercises.length}
+          </span>
         </div>
         <button
           type="button"
@@ -169,60 +169,21 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
           className="px-3.5 py-2 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
         >
           <Plus className="w-4 h-4" />
-          <span>{bi('新增自訂動作', 'Custom Exercise')}</span>
+          <span>{bi('新增', 'Custom')}</span>
         </button>
-      </div>
-
-      {/* Collapsible Interactive Anatomical Map */}
-      <div className="surface-card p-3.5">
-        <button
-          type="button"
-          onClick={() => setShowMap((s) => !s)}
-          className="w-full flex items-center justify-between gap-2 text-sm font-semibold text-left"
-        >
-          <span>
-            {bi(
-              '互動解剖肌群篩選圖（點擊肌群立即篩選）',
-              'Interactive Anatomy Filter (Tap a muscle to filter)'
-            )}
-          </span>
-          <span className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] shrink-0">
-            {selectedSub
-              ? bi(
-                  `已選：${getSubMuscleName(selectedSub, lang)}`,
-                  `Selected: ${formatCompactSubMuscle(selectedSub)}`
-                )
-              : bi('展開 / 收合', 'Expand / Collapse')}
-            {showMap ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </span>
-        </button>
-
-        {showMap && (
-          <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]">
-            <MuscleMapSvg
-              mode="filter"
-              selectedMuscle={selectedSub}
-              onSelectMuscle={handleSelectMapMuscle}
-              compact
-            />
-          </div>
-        )}
       </div>
 
       {/* Search & Filter Controls */}
-      <div className="surface-card p-3.5 space-y-3">
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+      <div className="surface-card p-3.5 space-y-2.5">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <div className="relative flex-1 min-w-[180px]">
             <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={bi(
-                '中英文搜尋：如 臥推 / Bench / RDL / 上胸 / 側平舉...',
-                'Search EN/ZH: Bench / Squat / RDL / Upper Chest / Lateral Raise...'
-              )}
-              className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] pl-9 pr-8 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+              placeholder={bi('搜尋動作、肌群或別名...', 'Search exercises or muscles...')}
+              className="w-full rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-subtle)] pl-9 pr-8 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
             />
             {query && (
               <button
@@ -236,22 +197,54 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setOnlyFavorites((f) => !f)}
-            className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition ${
-              onlyFavorites
-                ? 'bg-[var(--danger-soft)] border-[var(--danger)]/40 text-[var(--danger)]'
-                : 'btn-ghost'
-            }`}
-          >
-            <Heart className={`w-4 h-4 ${onlyFavorites ? 'fill-current' : ''}`} />
-            <span>{bi('僅看收藏', 'Favorites Only')}</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setOnlyFavorites((f) => !f)}
+              aria-label={bi('僅看收藏', 'Favorites Only')}
+              title={bi('僅看收藏', 'Favorites Only')}
+              className={`p-2 rounded-xl border transition ${
+                onlyFavorites
+                  ? 'bg-[var(--danger-soft)] border-[var(--danger)]/40 text-[var(--danger)]'
+                  : 'btn-ghost text-[var(--text-secondary)]'
+              }`}
+            >
+              <Heart className={`w-4 h-4 ${onlyFavorites ? 'fill-current' : ''}`} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowMap((s) => !s)}
+              className={`px-2.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border transition ${
+                showMap || selectedSub
+                  ? 'bg-[var(--info-soft)] border-[var(--info)]/45 text-[var(--info)]'
+                  : 'btn-ghost text-[var(--text-secondary)]'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>{bi('肌群圖', 'Anatomy')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowFilters((s) => !s)}
+              className={`px-2.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border transition relative ${
+                showFilters || hasExtraFilter
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent)]/45 text-[var(--accent)]'
+                  : 'btn-ghost text-[var(--text-secondary)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>{bi('篩選', 'Filters')}</span>
+              {hasExtraFilter && !showFilters && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+              )}
+            </button>
+          </div>
         </div>
 
         {/* Major Muscle Group Tabs */}
-        <div className="flex gap-1.5 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() => {
@@ -264,7 +257,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 : 'btn-ghost'
             }`}
           >
-            {bi(`全部 (${allExercises.length})`, `All (${allExercises.length})`)}
+            {bi('全部', 'All')}
           </button>
           {MUSCLE_GROUP_ORDER.map((gid) => (
             <button
@@ -287,7 +280,7 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
 
         {/* Sub-Muscle Chips when group is selected */}
         {subMuscleChips.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
             {subMuscleChips.map((sm) => (
               <button
                 key={sm.id}
@@ -305,74 +298,77 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
           </div>
         )}
 
-        {/* Secondary dropdown filters */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <select
-            value={selectedEquipment}
-            onChange={(e) => setSelectedEquipment(e.target.value as EquipmentType | 'all')}
-            className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
-          >
-            <option value="all">{bi('所有器材', 'All Equipment')}</option>
-            {(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => (
-              <option key={eq} value={eq}>
-                {getEquipmentLabel(eq, lang)}
-              </option>
-            ))}
-          </select>
+        {/* Secondary Filter Controls (Progressive Disclosure) */}
+        {showFilters && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <select
+              value={selectedEquipment}
+              onChange={(e) => setSelectedEquipment(e.target.value as EquipmentType | 'all')}
+              className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="all">{bi('所有器材', 'All Equipment')}</option>
+              {(Object.keys(EQUIPMENT_LABELS) as EquipmentType[]).map((eq) => (
+                <option key={eq} value={eq}>
+                  {getEquipmentLabel(eq, lang)}
+                </option>
+              ))}
+            </select>
 
-          <select
-            value={selectedResistance}
-            onChange={(e) =>
-              setSelectedResistance(e.target.value as ResistanceProfile | 'all')
-            }
-            className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
-          >
-            <option value="all">{bi('所有阻力曲線', 'All Resistance Profiles')}</option>
-            {(Object.keys(RESISTANCE_LABELS) as ResistanceProfile[]).map((rp) => (
-              <option key={rp} value={rp}>
-                {getResistanceLabel(rp, lang)}
-              </option>
-            ))}
-          </select>
+            <select
+              value={selectedResistance}
+              onChange={(e) =>
+                setSelectedResistance(e.target.value as ResistanceProfile | 'all')
+              }
+              className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs"
+            >
+              <option value="all">{bi('所有阻力曲線', 'All Profiles')}</option>
+              {(Object.keys(RESISTANCE_LABELS) as ResistanceProfile[]).map((rp) => (
+                <option key={rp} value={rp}>
+                  {getResistanceLabel(rp, lang)}
+                </option>
+              ))}
+            </select>
 
-          <button
-            type="button"
-            onClick={() => setShowThumbnails((s) => !s)}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 border transition ${
-              showThumbnails
-                ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)]'
-                : 'btn-ghost'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>{bi('預覽圖', 'Previews')}</span>
-          </button>
-
-          {showThumbnails && (
             <button
               type="button"
-              onClick={() => setAutoAnimate((a) => !a)}
+              onClick={() => setShowThumbnails((s) => !s)}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 border transition ${
-                autoAnimate
-                  ? 'bg-[var(--info-soft)] border-[var(--info)]/50 text-[var(--info)]'
+                showThumbnails
+                  ? 'bg-[var(--accent-soft)] border-[var(--accent)]/50 text-[var(--accent)]'
                   : 'btn-ghost'
               }`}
-              title={bi(
-                '自動在起點與終點之間輪播動作姿勢',
-                'Auto-cycle between start and end positions'
-              )}
             >
-              <Play className={`w-3.5 h-3.5 ${autoAnimate ? 'fill-current' : ''}`} />
-              <span>{bi('動態輪播', 'Auto-Animate')}</span>
+              <Eye className="w-3.5 h-3.5" />
+              <span>{bi('預覽圖', 'Previews')}</span>
             </button>
-          )}
 
-          {(selectedSub ||
-            selectedGroup !== 'all' ||
-            selectedEquipment !== 'all' ||
-            selectedResistance !== 'all' ||
-            onlyFavorites ||
-            query) && (
+            {showThumbnails && (
+              <button
+                type="button"
+                onClick={() => setAutoAnimate((a) => !a)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 border transition ${
+                  autoAnimate
+                    ? 'bg-[var(--info-soft)] border-[var(--info)]/50 text-[var(--info)]'
+                    : 'btn-ghost'
+                }`}
+              >
+                <Play className={`w-3.5 h-3.5 ${autoAnimate ? 'fill-current' : ''}`} />
+                <span>{bi('輪播', 'Animate')}</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {(selectedSub ||
+          selectedGroup !== 'all' ||
+          selectedEquipment !== 'all' ||
+          selectedResistance !== 'all' ||
+          onlyFavorites ||
+          query) && (
+          <div className="flex items-center justify-between text-xs pt-0.5">
+            <span className="text-[var(--text-muted)]">
+              {bi(`${filtered.length} 個動作`, `${filtered.length} results`)}
+            </span>
             <button
               type="button"
               onClick={() => {
@@ -383,13 +379,25 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                 setSelectedResistance('all');
                 setOnlyFavorites(false);
               }}
-              className="text-xs text-[var(--accent)] hover:underline px-1.5"
+              className="text-[var(--accent)] hover:underline"
             >
-              {bi(`重設篩選 (${filtered.length} 筆)`, `Reset (${filtered.length})`)}
+              {bi('重設篩選', 'Reset filters')}
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
+
+      {/* Collapsible Interactive Anatomical Map */}
+      {showMap && (
+        <div className="surface-card p-3.5">
+          <MuscleMapSvg
+            mode="filter"
+            selectedMuscle={selectedSub}
+            onSelectMuscle={handleSelectMapMuscle}
+            compact
+          />
+        </div>
+      )}
 
       {/* Results Grid */}
       {filtered.length === 0 ? (
@@ -473,24 +481,10 @@ export const AtlasPage: React.FC<AtlasPageProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 flex-wrap text-[11px] text-[var(--text-secondary)]">
-                  <span className="inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-[var(--accent)] shrink-0" />
-                    <span>
-                      {bi('建議 ', 'Rec: ')}
-                      <strong className="font-mono-num text-[var(--text-primary)]">
-                        {isEn
-                          ? `${rx.setsMin}-${rx.setsMax} sets × ${rx.repMin}-${rx.repMax} reps`
-                          : `${rx.setsMin}-${rx.setsMax}組 × ${rx.repMin}-${rx.repMax}下`}
-                      </strong>
-                    </span>
-                  </span>
-                  <span className="text-[var(--danger)] font-medium shrink-0">
-                    {bi(
-                      `${ex.commonErrors.length} 個常見錯誤`,
-                      `${ex.commonErrors.length} ${ex.commonErrors.length === 1 ? 'pitfall' : 'pitfalls'}`
-                    )}
-                  </span>
+                <div className="pt-2 border-t border-[var(--border-subtle)] text-[11px] font-mono-num text-[var(--text-secondary)]">
+                  {isEn
+                    ? `${rx.setsMin}–${rx.setsMax} sets × ${rx.repMin}–${rx.repMax} reps`
+                    : `${rx.setsMin}–${rx.setsMax}組 × ${rx.repMin}–${rx.repMax}下`}
                 </div>
               </div>
             );

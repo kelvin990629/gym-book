@@ -38,10 +38,8 @@ import {
   WorkoutLog,
 } from '../types';
 import {
-  buildAppleCardioPayload,
   parseAppleHealthImport,
   saveAppleHealthImport,
-  syncWorkoutViaAppleShortcut,
 } from '../utils/appleHealth';
 import {
   buildCardioSummaryDetails,
@@ -592,37 +590,11 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Header + Overview Cards */}
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            {bi('訓練進度、熱圖、有氧與體態分析', 'Progress, Recovery, Cardio & Body Analytics')}
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            {bi(
-              '檢視肌群恢復率、力量 1RM 成長、有氧燃脂耗能與 24/7 HowBody / InBody 體組成趨勢',
-              'Monitor muscle recovery, estimated 1RM PR curves, cardio burn & 24/7 HowBody / InBody trends'
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setShowCardioModal(true)}
-            className="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            <HeartPulse className="w-4 h-4 text-[var(--warn)]" />
-            <span>{bi('紀錄有氧', 'Log Cardio')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPastModal(true)}
-            className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            <CalendarClock className="w-4 h-4" />
-            <span>{bi('補登過往訓練', 'Backfill Past Session')}</span>
-          </button>
-        </div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          {bi('訓練進度', 'Progress')}
+        </h1>
       </div>
 
       {pastSavedToast && (
@@ -635,21 +607,21 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
         <div className="surface-card p-3">
           <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1">
             <Award className="w-3.5 h-3.5 text-[var(--accent)]" />
-            {bi('總完訓次數', 'Workouts Done')}
+            {bi('完訓', 'Workouts')}
           </div>
           <div className="font-mono-num text-xl font-bold mt-1">{workoutLogs.length}</div>
         </div>
         <div className="surface-card p-3">
           <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-[var(--ok)]" />
-            {bi('近 7 日正式組', '7d Working Sets')}
+            {bi('本週組數', '7d Sets')}
           </div>
           <div className="font-mono-num text-xl font-bold mt-1">{totalWeeklySets}</div>
         </div>
         <div className="surface-card p-3">
           <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-1">
             <Scale className="w-3.5 h-3.5 text-[var(--info)]" />
-            {bi('最新體重', 'Current Weight')}
+            {bi('體重', 'Weight')}
           </div>
           <div className="font-mono-num text-xl font-bold mt-1">
             {sortedBodyStats.length > 0
@@ -666,10 +638,10 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       <div className="flex gap-1.5 p-1 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-x-auto">
         {(
           [
-            ['heatmap', bi('肌群恢復', 'Recovery'), Activity],
-            ['lifts', bi('動作 PR', 'Lift PRs'), TrendingUp],
-            ['cardio', bi('有氧燃脂', 'Cardio'), HeartPulse],
-            ['body', bi('體態/HowBody', 'HowBody/InBody'), Scale],
+            ['heatmap', bi('恢復', 'Recovery'), Activity],
+            ['lifts', 'PR', TrendingUp],
+            ['cardio', bi('有氧', 'Cardio'), HeartPulse],
+            ['body', bi('體態', 'Body'), Scale],
           ] as const
         ).map(([k, label, Icon]) => (
           <button
@@ -702,7 +674,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                {bi('疲勞恢復狀態', 'Recovery Status')}
+                {bi('恢復狀態', 'Recovery')}
               </button>
               <button
                 type="button"
@@ -713,11 +685,19 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     : 'text-[var(--text-secondary)]'
                 }`}
               >
-                {bi('近7日組數達標度', '7-Day Volume Load')}
+                {bi('7日組數', '7d Volume')}
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-3 text-[11px] text-[var(--text-secondary)]">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--text-secondary)]">
+              <button
+                type="button"
+                onClick={() => setShowPastModal(true)}
+                className="px-2.5 py-1.5 rounded-lg btn-ghost text-xs font-semibold inline-flex items-center gap-1 text-[var(--text-primary)]"
+              >
+                <CalendarClock className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span>{bi('補登訓練', 'Log Past')}</span>
+              </button>
               {heatmapMode === 'recovery' ? (
                 <>
                   <span className="inline-flex items-center gap-1">
@@ -933,29 +913,16 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       {/* SubTab 3: Cardio & Fat Burn Analytics */}
       {subTab === 'cardio' && (
         <div className="space-y-4">
-          <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-            <div>
-              <h2 className="font-bold text-sm">
-                {bi(
-                  '有氧燃脂紀錄與每週 150 分鐘追蹤',
-                  'Fat-Burn Cardio & 150 Min Weekly Target'
-                )}
-              </h2>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                {bi(
-                  '支援 Apple Watch / 健康自動匯入有氧與體重，亦可手動紀錄重訓後跑步機爬坡或樓梯機',
-                  'Auto-import workouts & body stats from Apple Watch / Health, or log post-lift treadmill & StairMaster'
-                )}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-sm">{bi('有氧訓練', 'Cardio')}</h2>
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleImportWatchClipboard()}
-                className="px-3 py-2 rounded-xl btn-ghost text-[var(--info)] border-[var(--info)]/35 text-xs font-semibold inline-flex items-center gap-1.5"
+                className="px-3 py-2 rounded-xl btn-ghost text-[var(--info)] text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <Watch className="w-4 h-4" />
-                <span>{bi('從 Watch 匯入', 'Import from Watch')}</span>
+                <span>{bi('Watch 匯入', 'Watch')}</span>
               </button>
               <button
                 type="button"
@@ -963,7 +930,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>{bi('新增有氧紀錄', 'Log Cardio')}</span>
+                <span>{bi('新增有氧', 'Log Cardio')}</span>
               </button>
             </div>
           </div>
@@ -1083,31 +1050,6 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => {
-                          const res = syncWorkoutViaAppleShortcut(
-                            profile.appleShortcutName,
-                            buildAppleCardioPayload(c, lang)
-                          );
-                          setCardioSyncNotice(
-                            res.launched
-                              ? bi(
-                                  `已傳送「${label}」有氧資料並喚起 Apple 捷徑（iOS Health / Watch）！`,
-                                  `Sent "${label}" cardio payload and launched Apple Shortcuts!`
-                                )
-                              : bi(
-                                  '已複製有氧 JSON 至剪貼簿，請於 iPhone 捷徑執行匯入 Apple Health。',
-                                  'Copied cardio JSON to clipboard. Run your iPhone Shortcut to save into Apple Health.'
-                                )
-                          );
-                        }}
-                        title={bi('同步至 Apple Watch / 健康捷徑', 'Sync to Apple Health / Watch')}
-                        className="px-2.5 py-1.5 rounded-lg btn-ghost text-[11px] text-[var(--info)] inline-flex items-center gap-1"
-                      >
-                        <Watch className="w-3.5 h-3.5" />
-                        <span>{bi('Watch 同步', 'Watch Sync')}</span>
-                      </button>
-                      <button
-                        type="button"
                         onClick={async () => {
                           await db.cardioLogs.delete(c.id);
                         }}
@@ -1129,29 +1071,18 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
       {subTab === 'body' && (
         <div className="space-y-4">
           {/* Action Bar */}
-          <div className="surface-card p-3.5 flex flex-wrap items-center justify-between gap-2.5">
-            <div>
-              <h2 className="font-bold text-sm">
-                {bi(
-                  '24/7 Fitness HowBody / InBody 體態分析中心',
-                  '24/7 Fitness HowBody / InBody Analytics'
-                )}
-              </h2>
-              <p className="text-[11px] text-[var(--text-secondary)]">
-                {bi(
-                  '免 API Key 香港可用：支援多張 HowBody 截圖離線 OCR 辨識、逐頁原況文字累加、CSV 或手動填寫，自動判讀 C/I/D 體型與 FFMI',
-                  'No API Key · Works in HK: Offline multi-screenshot OCR, Live Text paste, CSV & C/I/D + FFMI diagnostics'
-                )}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-sm">
+              {bi('體態與 HowBody / InBody', 'Body Stats & HowBody')}
+            </h2>
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setShowQuickManualForm((s) => !s)}
-                className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
+                className="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{bi('快速記體重／圍度', 'Quick Weigh-In')}</span>
+                <span>{bi('記體重', 'Weigh-In')}</span>
               </button>
               <button
                 type="button"
@@ -1159,7 +1090,7 @@ export const ProgressPage: React.FC<ProgressPageProps> = ({
                 className="px-3.5 py-2 rounded-xl btn-accent text-xs font-bold inline-flex items-center gap-1.5"
               >
                 <FileUp className="w-4 h-4" />
-                <span>{bi('匯入 24/7 HowBody / InBody', 'Import 24/7 HowBody / InBody')}</span>
+                <span>{bi('匯入報告', 'Import Scan')}</span>
               </button>
             </div>
           </div>

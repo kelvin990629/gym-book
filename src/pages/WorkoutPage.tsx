@@ -368,41 +368,33 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
     return (
       <div className="space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-              {bi('開始今日重訓紀錄', 'Start Training Session')}
-            </h1>
-            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              {bi(
-                '自動帶入上次重量與漸進目標、一鍵展開姿勢修正卡、完訓自動計 PR 與支援 Apple Watch 同步',
-                'Auto-fills previous loads with progression targets, 1-tap form checks, PR detection & Apple Watch sync'
-              )}
-            </p>
-          </div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+            {bi('開始訓練', 'Train')}
+          </h1>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setShowPastModal(true)}
-              className="px-3.5 py-2.5 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
+              className="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <CalendarClock className="w-4 h-4 text-[var(--accent)]" />
-              <span>{bi('補登過往訓練', 'Backfill Past Session')}</span>
+              <span>{bi('補登', 'Log Past')}</span>
             </button>
             <button
               type="button"
               onClick={() => setCardioModalState({ open: true, postWorkout: true })}
-              className="px-3.5 py-2.5 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
+              className="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Flame className="w-4 h-4 text-[var(--warn)]" />
-              <span>{bi('紀錄有氧', 'Log Cardio')}</span>
+              <span>{bi('有氧', 'Cardio')}</span>
             </button>
             <button
               type="button"
               onClick={startBlankSession}
-              className="px-4 py-2.5 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>{bi('空白自由訓練', 'Freestyle Session')}</span>
+              <span>{bi('自由訓練', 'Freestyle')}</span>
             </button>
           </div>
         </div>
@@ -416,7 +408,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                 onClick={() => onNavigate('progress')}
                 className="font-bold underline shrink-0"
               >
-                {bi('前往進度查看', 'View Progress')}
+                {bi('查看進度', 'Progress')}
               </button>
             )}
           </div>
@@ -447,7 +439,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                         {getRoutineDayName(day, lang)}
                       </div>
                       <div className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                        {day.exercises.length} {bi('個動作', 'exercises')} ·{' '}
+                        {day.exercises.length} {bi('動作', 'exercises')} ·{' '}
                         {getRoutineDayFocus(day, lang)}
                       </div>
                     </div>
@@ -465,7 +457,7 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
         {recentLogs.length > 0 && (
           <div className="surface-card p-4 space-y-3">
             <h2 className="font-bold text-sm">
-              {bi('最近訓練歷史（點擊可展開明細）', 'Recent Sessions (Tap to expand)')}
+              {bi('最近紀錄', 'Recent Workouts')}
             </h2>
             <div className="space-y-2">
               {recentLogs.map((log) => {
@@ -807,10 +799,11 @@ export const WorkoutPage: React.FC<WorkoutPageProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[var(--text-secondary)] truncate">
-                        {exSub ? `${exSub} · ` : ''}
-                        {bi('點擊檢視完整細節/影片', 'Tap for full form guide & cues')}
-                      </div>
+                      {exSub && (
+                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {exSub}
+                        </div>
+                      )}
                       {(ov?.seatSetting || ov?.gripSetting || displayLexNote) && (
                         <div className="text-[11px] text-[var(--info)] pt-0.5">
                           📌{' '}

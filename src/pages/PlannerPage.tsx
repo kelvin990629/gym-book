@@ -330,37 +330,17 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
-            {bi('課表規劃與科學組數檢核', 'Split Planner & Weekly Volume Audit')}
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            {bi(
-              '自動計算 27 個細部部位每週有效組數（主攻 1.0＋協同 0.5），對照個人 MEV/MAV/MRV 最佳範圍',
-              'Tracks effective weekly sets across 27 sub-muscles (1.0 primary + 0.5 synergist) against MEV/MAV/MRV landmarks'
-            )}
-          </p>
-        </div>
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+          {bi('課表規劃', 'Plans')}
+        </h1>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={handleRestoreTemplates}
-            className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
-            title={bi(
-              `還原 ${BUILT_IN_TEMPLATES.length} 套系統內建範本課表（不刪除自訂課表）`,
-              `Restore all ${BUILT_IN_TEMPLATES.length} built-in templates (keeps custom splits)`
-            )}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{bi('還原內建範本', 'Restore Templates')}</span>
-          </button>
-          <button
-            type="button"
             onClick={handleCreateBlank}
-            className="px-3 py-2 rounded-xl btn-ghost text-xs inline-flex items-center gap-1"
+            className="px-3 py-2 rounded-xl btn-ghost text-xs font-semibold inline-flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>{bi('空白課表', 'New Blank')}</span>
+            <span>{bi('新增', 'Blank')}</span>
           </button>
           <button
             type="button"
@@ -368,7 +348,7 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
             className="px-3.5 py-2 rounded-xl btn-accent text-xs inline-flex items-center gap-1.5"
           >
             <Sparkles className="w-4 h-4" />
-            <span>{bi('一鍵科學生成課表', 'Smart Split Generator')}</span>
+            <span>{bi('智慧生成', 'Generate')}</span>
           </button>
         </div>
       </div>
@@ -380,37 +360,51 @@ export const PlannerPage: React.FC<PlannerPageProps> = ({
       )}
 
       {/* Routine Selector Strip */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {routines.map((r) => {
-          const active = selectedRoutine?.id === r.id;
-          return (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => {
-                setSelectedId(r.id);
-                setActiveDayIdx(0);
-              }}
-              className={`px-3.5 py-2.5 rounded-xl border text-left shrink-0 max-w-[260px] transition ${
-                active
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
-                  : 'surface-card hover:border-[var(--border-strong)]'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold truncate">
-                  {getRoutineName(r, lang)}
-                </span>
-              </div>
-              <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                {bi(`每週 ${r.days.length} 天`, `${r.days.length} days/wk`)}{' '}
-                {r.isTemplate
-                  ? bi('· 內建科學範本', '· Built-in Template')
-                  : bi('· 我的課表', '· Custom Split')}
-              </div>
-            </button>
-          );
-        })}
+      <div className="space-y-1.5">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {routines.map((r) => {
+            const active = selectedRoutine?.id === r.id;
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => {
+                  setSelectedId(r.id);
+                  setActiveDayIdx(0);
+                }}
+                className={`px-3.5 py-2.5 rounded-xl border text-left shrink-0 max-w-[260px] transition ${
+                  active
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--text-primary)]'
+                    : 'surface-card hover:border-[var(--border-strong)]'
+                }`}
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold truncate">
+                    {getRoutineName(r, lang)}
+                  </span>
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                  {bi(`${r.days.length} 天`, `${r.days.length}d`)} ·{' '}
+                  {r.isTemplate ? bi('範本', 'Template') : bi('自訂', 'Custom')}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={handleRestoreTemplates}
+            className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] inline-flex items-center gap-1 px-1"
+            title={bi(
+              `還原 ${BUILT_IN_TEMPLATES.length} 套系統內建範本課表（不刪除自訂課表）`,
+              `Restore all ${BUILT_IN_TEMPLATES.length} built-in templates (keeps custom splits)`
+            )}
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>{bi('還原內建範本', 'Restore Templates')}</span>
+          </button>
+        </div>
       </div>
 
       {selectedRoutine && (
